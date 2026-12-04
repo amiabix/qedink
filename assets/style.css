@@ -78,7 +78,24 @@ figure.img img { width: 100%; display: block; border: 1px solid var(--line); }
 .hero-side .rule i { position: absolute; top: -5px; width: 3px; height: 11px; background: var(--zisk); left: 0; transition: left .3s; }
 .hero-side .ends { display: flex; justify-content: space-between; }
 .hero-side p { margin: 12px 0 0; color: var(--muted); font-size: 11px; }
-.hero-side p a { text-decoration-color: var(--red); text-decoration-thickness: 2px; }
+.hero-side p a {
+  display: inline-block;
+  position: relative;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  padding-bottom: 4px;
+}
+.hero-side p a::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 1px;
+  height: 3px;
+  background: var(--red);
+  border-radius: 60% 30% 50% 20%;
+  transform: rotate(-1deg);
+}
 @keyframes in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (max-width: 1100px) { .hero-side, .hero-panel { display: none; } .hero-main { width: 88vw; transform: translateX(-50%); } }
 .intro { margin-top: 30px; }
