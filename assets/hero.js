@@ -10,7 +10,7 @@ function word(text, cls) {
   $("line").append(w); return w;
 }
 
-async function play() {
+async function play(HERO) {
   const cands = $("cands"), status = $("status"), proof = $("proof"), tick = document.querySelector(".hero-side .rule i");
   $("line").innerHTML = ""; $("line").classList.remove("proven", "proving"); proof.style.opacity = 0;
   for (const w of HERO.prompt.trim().split(" ")) word(w, "user");
@@ -43,6 +43,12 @@ async function play() {
   status.textContent = "PROVEN";
   $("line").classList.add("proven");
   await sleep(3200);
-  play();
+  play(HERO);
 }
-play();
+fetch(new URL("hero.json", document.currentScript.src))
+  .then(response => {
+    if (!response.ok) throw new Error("Replay unavailable");
+    return response.json();
+  })
+  .then(play)
+  .catch(() => { $("status").textContent = "Replay unavailable"; });
