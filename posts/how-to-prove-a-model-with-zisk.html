@@ -5,7 +5,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How to prove a model with ZisK · Aletheia</title>
-<link rel="stylesheet" href="../assets/style.css?v=1796390655">
+<link rel="stylesheet" href="../assets/style.css?v=1796391619">
 <body data-notes="3">
 <header class="top"><a href="../index.html">Aletheia</a></header>
 <div class="post"><div class="meta">04.12.2026<br>By Ayush<div class="gap"></div>[02] &nbsp;Part 2 of 3<br>[A] &nbsp;<a href="../index.html">All posts</a></div><h1 class="title">How to prove a model with ZisK</h1><div class="body">
@@ -59,7 +59,7 @@ claim a story_in that no verified proof ended on, so a verifier following the ch
 <p>For stories260K the weights were compiled into the guest, so the program key covered them. stories15M's were too big to compile in, and
 hashing 30 MB on every proof costs real time, so the hash function matters. There's a precompile for each of these three, and we measured them
 on the same weights and the same first one-word turn:</p>
-<div class="chart"><div class="in"><h4>Proofs per hour, by hash function</h4><div class="sub">same 30 MB, same first one-word turn, taller is better</div><div class="garden" data-plants='[["SHA-256", 46, "46", "78.8 s"], ["BLAKE3", 10, "10", "364.5 s"], ["Poseidon2", 5, "5", "718.1 s"]]'></div></div><div class="foot"><div>stories15M, weights hashed inside the proof, 2× RTX 5090, from our proving runs</div></div></div>
+<div class="chart"><div class="in"><h4>Proofs per hour, by hash function</h4><div class="sub">same 30 MB, same first one-word turn, taller is better</div><div class="garden" data-plants='[[&quot;SHA-256&quot;, 46, &quot;46&quot;, &quot;78.8 s&quot;], [&quot;BLAKE3&quot;, 10, &quot;10&quot;, &quot;364.5 s&quot;], [&quot;Poseidon2&quot;, 5, &quot;5&quot;, &quot;718.1 s&quot;]]'></div></div><div class="foot"><div>stories15M, weights hashed inside the proof, 2× RTX 5090, from our proving runs</div></div></div>
 <p>Poseidon2 is often the default in proof systems, because other proofs can check it cheaply, but for a big blob of bytes it was the slowest
 by far. We use SHA-256.</p>
 <aside class="careful"><div class="t">Why SHA-256 wins here</div><ul><li>Pieces are fixed-size instances of a precompile's circuit, and the difference comes from how much work each one packs: hashing the weights took 33 SHA-256 pieces, 864 BLAKE3 pieces and 2,176 Poseidon2 pieces.</li></ul></aside>
@@ -195,12 +195,12 @@ how much into proving it? Next: <a href="what-it-costs-and-where-the-time-goes.h
 <canvas id="dust" aria-hidden="true"></canvas>
 <canvas id="ground" aria-hidden="true"></canvas>
 <canvas id="pix" aria-hidden="true"></canvas>
-<script src="../assets/bonsai.js?v=1796390655"></script>
-<script src="../assets/dust.js?v=1796390655"></script>
-<script src="../assets/garden.js?v=1796390655"></script>
-<script src="../assets/nextanim.js?v=1796390655"></script>
-<script src="../assets/anim.js?v=1796390655"></script>
-<script src="../assets/tokenflow.js?v=1796390655"></script>
-<script src="../assets/zisk.js?v=1796390655"></script>
+<script src="../assets/bonsai.js?v=1796391619"></script>
+<script src="../assets/dust.js?v=1796391619"></script>
+<script src="../assets/garden.js?v=1796391619"></script>
+<script src="../assets/nextanim.js?v=1796391619"></script>
+<script src="../assets/anim.js?v=1796391619"></script>
+<script src="../assets/tokenflow.js?v=1796391619"></script>
+<script src="../assets/zisk.js?v=1796391619"></script>
 </body>
 </html>
