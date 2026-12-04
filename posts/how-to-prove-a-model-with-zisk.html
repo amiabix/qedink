@@ -5,7 +5,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How to prove a model with ZisK · Aletheia</title>
-<link rel="stylesheet" href="../assets/style.css?v=1796389157">
+<link rel="stylesheet" href="../assets/style.css?v=1796390655">
 <body data-notes="3">
 <header class="top"><a href="../index.html">Aletheia</a></header>
 <div class="post"><div class="meta">04.12.2026<br>By Ayush<div class="gap"></div>[02] &nbsp;Part 2 of 3<br>[A] &nbsp;<a href="../index.html">All posts</a></div><h1 class="title">How to prove a model with ZisK</h1><div class="body">
@@ -167,6 +167,7 @@ check the text. A server can compare against the previous output it stored; an i
 link back to the empty starting state. The cache fingerprints can't be recomputed without
 running the model, and they don't need to be: they only have to link, and the position is covered too, since each cache fingerprint begins
 with its position count.</p>
+<aside class="careful"><div class="t">How strong is the check?</div><ul><li>Ethereum's <a href="https://github.com/ethereum/soundcalc/blob/aa654545cf8ce168d08a585a0e05876580e8bb21/reports/zisk.md">soundcalc</a> estimates 128 bits of security for upstream ZisK v1.4.0-alpha, the version we build on, in its JBR regime, and 111 bits in the stricter UDR regime.</li><li>Our proofs add a custom circuit, dot_bf16, which that assessment doesn't cover, and ZisK v1.4.0-alpha is still being audited. A proof verifying tells you it checks out, not how strong the check is.</li></ul></aside>
 
 <h2>7. The next sentence</h2>
 <p>To continue the story, the prover saves the cache the guest ended with and passes it to the next proof, along with the story fingerprint.
@@ -193,12 +194,12 @@ how much into proving it? Next: <a href="what-it-costs-and-where-the-time-goes.h
 <canvas id="dust" aria-hidden="true"></canvas>
 <canvas id="ground" aria-hidden="true"></canvas>
 <canvas id="pix" aria-hidden="true"></canvas>
-<script src="../assets/bonsai.js?v=1796389157"></script>
-<script src="../assets/dust.js?v=1796389157"></script>
-<script src="../assets/garden.js?v=1796389157"></script>
-<script src="../assets/nextanim.js?v=1796389157"></script>
-<script src="../assets/anim.js?v=1796389157"></script>
-<script src="../assets/tokenflow.js?v=1796389157"></script>
-<script src="../assets/zisk.js?v=1796389157"></script>
+<script src="../assets/bonsai.js?v=1796390655"></script>
+<script src="../assets/dust.js?v=1796390655"></script>
+<script src="../assets/garden.js?v=1796390655"></script>
+<script src="../assets/nextanim.js?v=1796390655"></script>
+<script src="../assets/anim.js?v=1796390655"></script>
+<script src="../assets/tokenflow.js?v=1796390655"></script>
+<script src="../assets/zisk.js?v=1796390655"></script>
 </body>
 </html>
