@@ -16,7 +16,7 @@ tokens?</p>
 <p>The model is <b>stories260K</b>, a tiny story-writing model by Andrej Karpathy, and it's the one behind the proven-story demo we
 zkStories demo we <a class="ref" href="https://x.com/0xAbix/status/2128137999766753457">shared on X</a>. We'll follow this one sentence all the way through, first
 how the model writes it, then what a proof of it says, and finally how you'd check one.</p>
-<p class="note-line">This sentence is a worked example: we have proven stories260K story turns with ZisK, but not this exact sentence, so there's
+<p class="note-line">This sentence is a worked example: we have proven stories260K story turns, but not this exact sentence, so there's
 no proof file for it to download, and the fingerprints below are the ones a proof of it would contain, computed from its tokens. The numbers in
 the diagrams come from running the model in plain 32-bit arithmetic (the reference), while the proven program does its big multiplications in
 BF16, a 16-bit format.</p>
@@ -64,8 +64,8 @@ give the same sentence every time, which is exactly what makes it possible to pr
 sealed enclave and signs a report of what ran, called a <b>TEE</b>. Here we use a proof, which the checker can verify without the weights and without
 trusting anyone's hardware.</p>
 <p>So the same run happens inside <b>ZisK</b>, a virtual machine that, besides running a program, produces a <b>proof</b>: a few hundred kilobytes
-saying <em>this program ran on some inputs and produced this output</em>, which anyone can check in about 20 milliseconds. ZisK's proofs
-are hash-based STARKs, a kind of proof generally considered resistant to attacks by quantum computers.</p>
+saying <em>this program ran on some inputs and produced this output</em>, which anyone can check in about 20 milliseconds. The proofs
+we use here are hash-based STARKs, a kind of proof generally considered resistant to attacks by quantum computers.</p>
 <p>The program is the model, exactly as above. For stories260K the weights are built into the program itself, and its inputs are the memory
 so far (empty here), the story fingerprint so far (zeros here) and your 4 tokens. It runs the model until the sentence ends, then publishes five <b>fingerprints</b> and the starting position, 164 bytes in all. The
 fingerprints are SHA-256 hashes, 32-byte codes that change completely if a single bit of what they cover changes. A proof of this sentence
@@ -107,7 +107,7 @@ little girl named Lily."</em> Every visible character is the same, but it's a di
 <code>578f…10c9</code>, not <code>b1d5…9331</code>. That's because the story fingerprint covers the count and IDs of your
 tokens, then the count and IDs of the model's, so the line between them is part of what's proven: the same printed sentence makes two different
 claims depending on who supplied the comma, and the proof tells them apart.</p>
-<p>Next: <a href="how-to-prove-a-model-with-zisk.html">what the program inside ZisK actually does, step by step</a>, for a bigger model,
+<p>Next: <a href="how-to-prove-a-model-with-zisk.html">what the model program actually does inside the proof, step by step</a>, for a bigger model,
 stories15M.</p>
 </div><div class="next"><a href="../index.html">← All posts</a><a href="how-to-prove-a-model-with-zisk.html">Next: How to prove a model with ZisK</a></div></div>
 <canvas id="dust" aria-hidden="true"></canvas>

@@ -10,7 +10,7 @@
 <header class="top"><a href="../index.html">Aletheia</a></header>
 <div class="post"><div class="meta">04.12.2026<br>By Ayush<div class="gap"></div>[03] &nbsp;Part 3 of 3<br>[A] &nbsp;<a href="../index.html">All posts</a></div><h1 class="title">The heavy lifting: what proving a model costs</h1><div class="body">
 <p class="lede">The first sentence of part 2's three-sentence story took 477 million guest steps and 157 seconds to prove. This post follows the
-weight: where the heavy work in a model is, which parts ZisK carries for it, which parts stay heavy, and what happens when the model gets 260
+weight: where the heavy work in a model is, which parts the proof system carries for it, which parts stay heavy, and what happens when the model gets 260
 times bigger. Every number comes from our runs, and most link to their logs.</p>
 
 <h2>The heavy part of a model</h2>
@@ -30,7 +30,7 @@ for a 4- or 8-bit stand-in. Qwen3-4B uses its BF16 checkpoint as published; for 
 FP32 to BF16 once, and kept the normalisation weights in FP32.</p>
 <aside class="careful"><div class="t">How these are counted</div><ul><li>All counts are from the models' configs: rows × columns of each weight matrix, summed. stories260K's two rows add up to the 259,328 per token in part 1.</li><li>stories260K scores 512 tokens, stories15M 32,000 and Qwen3-4B 151,936, which is why the last row grows faster than the first.</li></ul></aside>
 
-<h2>What ZisK lifts</h2>
+<h2>What precompiles lift</h2>
 <p>ZisK proves a RISC-V program instruction by instruction, and on its own each multiply-add would be several instructions, each one proven. Instead
 the heavy, regular jobs go to <b>precompiles</b>, circuits that prove a whole operation at once. The guest uses two: <code>dot_bf16</code>
 for every weight multiply, and SHA-256 for fingerprinting the weights and the cache. We ran part 2's Pip sentence through ZisK's emulator,
@@ -42,7 +42,7 @@ of weights, 8,425 for the grown cache and 1 for the empty one.</p>
 <p>So the model's heaviest math, 389,578,752 multiply-adds for this sentence, is 13% of the emulator's cost estimate. That's the lifting.</p>
 
 <h2>What stays heavy</h2>
-<p>Three quarters of the cost is everything that isn't a precompile, and that includes every floating-point operation. ZisK's RISC-V has no floating-point instructions,
+<p>Three quarters of the cost is everything that isn't a precompile, and that includes every floating-point operation. The guest's RISC-V has no floating-point instructions,
 so every FP32 addition, multiplication, square root or exponential in RMSNorm, RoPE, attention, softmax and SwiGLU becomes a routine of
 integer instructions. Each layer has far fewer of these operations than multiply-adds, but each one is a whole routine of instructions instead of a slice
 of a precompile.</p>
@@ -96,7 +96,7 @@ GPU-seconds. We ran each configuration once.</p>
 
 <h2>Going bigger: Qwen3-4B</h2>
 <p>Qwen3-4B is the same kind of model, 260 times bigger: 36 layers, 2,560 numbers per token and 151,936 tokens to score, in BF16, about 8 GB
-of weights. That's far more than one guest can read, so we split each request along the model's own structure, into separate ZisK jobs
+of weights. That's far more than one guest can read, so we split each request along the model's own structure, into separate proof jobs
 whose public outputs link up:</p>
 <ul>
 <li><b>One embedding job</b> looks up your tokens.</li>
@@ -108,7 +108,7 @@ the bests.</li>
 <p>The number of head jobs is a dial. With 2,048 rows per slice there are 75 of them, so a request is <b>112 jobs</b> (1 + 36 + 75); with
 512 rows it's 334. Wider slices mean fewer, bigger jobs: five slices of about 30,400 rows would make it 1 + 36 + 5 = 42. Whatever the setting,
 a longer request makes each job bigger, not more numerous.</p>
-<p>We ran the whole model for one position in ZisK's emulator: <b>293,320,487,209 guest steps</b>, one layer alone 7.09 billion. That's a
+<p>We ran the whole model for one position in the emulator: <b>293,320,487,209 guest steps</b>, one layer alone 7.09 billion. That's a
 heavy job even for one layer, so the next split goes inside it: decoder layer 1, for a 39-position request, became 240 tiles of 128
 output rows each.</p>
 <table class="nums3">
@@ -139,7 +139,7 @@ in floating point, run the model as ordinary code, and keep each proof small eno
 serious systems working at a scale we haven't reached, and their proofs cover far more work than ours, so this shows the shape of each design,
 not a race:</p>
 <table class="cmp3">
-<tr><th></th><th>ours, on ZisK</th><th><a href="https://www.anthropic.com/research/provable-inference">FlashProve</a></th><th><a href="https://www.aisafety.sg/research/what-proving-llm-inference-actually-costs-research-note">SASH</a></th></tr>
+<tr><th></th><th>ours</th><th><a href="https://www.anthropic.com/research/provable-inference">FlashProve</a></th><th><a href="https://www.aisafety.sg/research/what-proving-llm-inference-actually-costs-research-note">SASH</a></th></tr>
 <tr><td>model</td><td>stories15M, stories260K; Qwen3-4B in progress</td><td>Llama 4 Maverick, 400B</td><td>Llama 3.1 8B</td></tr>
 <tr><td>weights proven</td><td><b>BF16, not quantized</b></td><td>4-bit, as exact integers</td><td>int8 multiplies, bf16 elsewhere</td></tr>
 <tr><td>proof size</td><td><b>412,800 bytes</b></td><td>18.78 MB per 1,024 tokens</td><td>18.5 GiB per 4,096 + 512 tokens</td></tr>
@@ -147,8 +147,8 @@ not a race:</p>
 <tr><td>across turns</td><td>proofs chain, no token rerun</td><td class="ns">not stated</td><td class="ns">not stated</td></tr>
 <tr><td>proof type</td><td>hash-based STARK, <b>considered quantum-resistant</b></td><td class="ns">not stated</td><td class="ns">not stated</td></tr>
 </table>
-<aside class="careful"><div class="t">About this table</div><ul><li>Their figures are from the linked pages; 'not stated' means we didn't find it there. SASH also reports perplexity rising 7.0% under its arithmetic.</li><li>For stories15M we round the FP32 checkpoint to BF16 once, which on one fixed story changed none of 59 next-token choices; Qwen3-4B uses its BF16 checkpoint as published. 128 bits of security is soundcalc's estimate for upstream ZisK v1.4.0-alpha (part 2), which doesn't cover our dot_bf16 circuit.</li></ul></aside>
-<p>The price is the one this post measured: floating point that ZisK has to carry in software, and a cost per multiply-add that rose sharply
+<aside class="careful"><div class="t">About this table</div><ul><li>Their figures are from the linked pages; 'not stated' means we didn't find it there. SASH also reports perplexity rising 7.0% under its arithmetic.</li><li>For stories15M we round the FP32 checkpoint to BF16 once, which on one fixed story changed none of 59 next-token choices; Qwen3-4B uses its BF16 checkpoint as published. The 128-bit security estimate in part 2 is soundcalc's, for the ZisK v1.4.0-alpha release; our proofs use a later ZisK commit with the dot_bf16 circuit, which it doesn't cover.</li></ul></aside>
+<p>The price is the one this post measured: floating point carried in software, and a cost per multiply-add that rose sharply
 when we matched Qwen's reference arithmetic. That's the heavy part still to lift.</p>
 <p>What we have measured so far: stories260K and stories15M proven end to end, the first stories15M proof taken from 212 seconds to 79 with
 bit-for-bit the same outputs, 2 of the 240 tiles of one Qwen3-4B layer proven, and every proof 412,800 bytes, checked in milliseconds.</p>
