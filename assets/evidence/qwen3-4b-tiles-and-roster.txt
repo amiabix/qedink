@@ -1,0 +1,28 @@
+Qwen3-4B, decoder layer 1 split into tiles (Exports/qwen-decoder-split, 2026-12-02).
+Manifest header: qproof-split-v1 1 39 128 e0ac20a410fc6104a1440df18ca9a06d620fc16ea2472d250dc024d5fb769bc8  (layer 1, 39 positions, 128 output rows per tile)
+Tiles per weight matrix (manifest groups 0..6 = Q, K, V, O, gate, up, down):
+  group 0: 32 tiles
+  group 1: 8 tiles
+  group 2: 8 tiles
+  group 3: 20 tiles
+  group 4: 76 tiles
+  group 5: 76 tiles
+  group 6: 20 tiles
+  total: 240 tiles
+
+Tile 0 (t00000/prove.log, verify.log):
+  2026-12-02T15:18:25.288588Z INFO: Proof Time: 555.524 seconds
+  2026-12-02T15:18:25.288603Z INFO: Execution completed in 555524ms, steps: 1625159271
+  2026-12-02T15:18:28.403295Z INFO: ✓ STARK proof was verified
+  2026-12-02T15:18:28.403326Z INFO:       time: 5 milliseconds
+Tile 1: proof present (proofs/t00001.proof.bin, 412800 bytes); no timing log kept.
+
+16-row calibration tile (cal16/prove.log):
+  2026-12-02T15:08:55.546659Z INFO: Proof Time: 76.380 seconds
+  2026-12-02T15:08:55.546677Z INFO: Execution completed in 76380ms, steps: 202160429
+
+From worktrees/qedml-live/FULL_MODEL_HARNESS.md and harness/measurements/RENTAL_READINESS.md (2026-12-01):
+  2,048 vocabulary rows per head shard -> 112 jobs (1 embedding + 36 decoder + 75 head shards); 512 rows -> 334 (1 + 36 + 297).
+  One position, whole model, ZisK emulator (297 head shards): 293,320,487,209 guest steps, 27,730,939,867 emulator cost units.
+  Layer 19 at one position: 7,092,624,615 guest steps.
+  Native parity vs Hugging Face BF16: 32 prompt + 8 predictions bit for bit (all 1,215,488 logits); 500 + 250: all 250 tokens agree, 26,908,135 of 37,984,000 logits differ, layer 0 first diverges at context 574.

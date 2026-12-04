@@ -1,0 +1,14 @@
+stories15M proving cost, from the zkStories README (provable-next-word, commit 2c24b37, README.md lines 96-105).
+
+
+`stories15M`, measured end to end on two RTX 5090s (one `zisk-worker` holding
+both GPUs, so the proving key loads once):
+
+| | |
+|---|---|
+| zkVM steps per proof | 197M (turn 0) to 262M (turn 4) |
+| proof size | 412,800 bytes |
+| one word per proof | 59 to 97 s, 77.6 s per word on average over 8 words |
+| eight words in one proof | 451 s, 56.4 s per word |
+
+8 x 77.6 s = 620.8 s one word per proof; 451 s for the same eight in one proof: 27% less.

@@ -5,117 +5,119 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What does it mean to prove an AI model ran? · Aletheia</title>
-<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/style.css?v=1796389157">
 <body data-notes="3">
 <header class="top"><a href="../index.html">Aletheia</a></header>
 <div class="post"><div class="meta">04.12.2026<br>By Ayush<div class="gap"></div>[01] &nbsp;Part 1 of 3<br>[A] &nbsp;<a href="../index.html">All posts</a></div><h1 class="title">What does it mean to prove an AI model ran?</h1><div class="body">
-<p class="lede">You ask an AI model a question and get an answer back. You can't see the model, or the computer it ran on. You're
-trusting whoever runs it that the answer came from the model they named, from your question, unchanged. This series is about
-replacing that trust with something you can check.</p>
+<p class="lede">You type <em>"Once upon a time"</em>, and a model writes <em>", there was a little girl named Lily."</em> How could you check
+that the model you were promised, given exactly the tokens you typed and a fixed rule for picking each next token, produces those eleven
+tokens?</p>
 
-<h2>Why trust isn't always enough</h2>
-<p>Most of the time, trusting the provider is fine. But incentives don't always line up: a smaller model is cheaper to run than the
-one you paid for, and an answer can be edited after it's written. Some settings need more than a promise: a court weighing evidence,
-a contract that depends on an AI's output, or one AI agent paying another for work. There, you want to <em>check</em> what ran.</p>
+<p>The model is <b>stories260K</b>, a tiny story-writing model by Andrej Karpathy, and it's the one behind the proven-story demo we
+zkStories demo we <a class="ref" href="https://x.com/0xAbix/status/2128137999766753457">shared on X</a>. We'll follow this one sentence all the way through, first
+how the model writes it, then what a proof of it says, and finally how you'd check one.</p>
+<p class="note-line">This sentence is a worked example: we have proven stories260K story turns with ZisK, but not this exact sentence, so there's
+no proof file for it to download, and the fingerprints below are the ones a proof of it would contain, computed from its tokens. The numbers in
+the diagrams come from running the model in plain 32-bit arithmetic (the reference), while the proven program does its big multiplications in
+BF16, a 16-bit format.</p>
 
-<h2>Three ways to check</h2>
-<div class="chart diagram"><div class="in"><div class="ways">
-<div><div class="k">Run it again</div><dl><dt>You need</dt><dd>the weights and a GPU</dd>
-<dt>You trust</dt><dd>your own copy</dd><dt>To check</dt><dd>a whole inference</dd></dl></div>
-<div><div class="k">Trust hardware</div><dl><dt>You need</dt><dd>a signed report from a sealed chip</dd>
-<dt>You trust</dt><dd>the chip and its maker</dd><dt>To check</dt><dd>a signature</dd></dl></div>
-<div class="on"><div class="k">Check a proof</div><dl><dt>You need</dt><dd>the proof and the program's key</dd>
-<dt>You trust</dt><dd>the math, and the program you pinned</dd><dt>To check</dt><dd>about 20 ms</dd></dl></div>
-</div></div><div class="foot"><div>three ways to check</div><div>this series: the third</div><div>20 ms: our verifier</div></div></div>
-<p><b>Running it again</b> needs no one's word, but you need the same weights (often private) and a GPU to run them. <b>Trusting
-hardware</b> moves the trust to a chip: some processors run code in a sealed enclave, a TEE, and sign a report of what ran.
-<a href="https://lucidcomputing.ai/">Lucid Computing</a> serves inference this way. <b>Checking a proof</b> needs neither weights nor a
-GPU, and anyone can do it. The cost moves to whoever makes the proof. That's the approach this series is about.</p>
+<h2>1. Words become tokens</h2>
+<p>A model doesn't read letters, it reads <b>tokens</b>, pieces of words from a fixed list called its vocabulary. stories260K's list has 512 pieces,
+each with an ID, and our sentence comes to 15 tokens:</p>
+<div class="chart diagram"><div class="in"><div class="toks"><div class="you"><code>␣Once</code><span>403</span></div><div class="you"><code>␣upon</code><span>407</span></div><div class="you"><code>␣a</code><span>261</span></div><div class="you"><code>␣time</code><span>378</span></div><div class="it"><code>,</code><span>432</span></div><div class="it"><code>␣there</code><span>383</span></div><div class="it"><code>␣was</code><span>286</span></div><div class="it"><code>␣a</code><span>261</span></div><div class="it"><code>␣little</code><span>376</span></div><div class="it"><code>␣g</code><span>298</span></div><div class="it"><code>ir</code><span>315</span></div><div class="it"><code>l</code><span>421</span></div><div class="it"><code>␣named</code><span>395</span></div><div class="it"><code>␣Lily</code><span>317</span></div><div class="it"><code>.</code><span>426</span></div></div><div class="cap"><b class="you-k">Red</b> marks the 4 tokens you typed and <b class="it-k">green</b> the 11 the model wrote, each with its ID in the model's 512-token vocabulary underneath, where ␣ is a space.</div></div><div class="foot"><div>stories260K tokenizer, 512 pieces</div></div></div>
+<p>"girl" isn't in the list, so the model writes it as three pieces, "␣g", "ir" and "l", and to the model, what you typed is just the numbers 403,
+407, 261 and 378. Before your tokens the model is also fed a start token, so the 15 visible tokens take up 16 positions.</p>
 
-<h2>What a proof is</h2>
-<p>We use <b>ZisK</b>, a zero-knowledge virtual machine. You give ZisK a program and its inputs. It runs the program like a normal
-computer, records every step, and produces a <b>proof</b>: a few hundred kilobytes saying <em>this program, run on some inputs,
-produced this output</em>. Anyone with the proof and the program's <b>key</b> (a fingerprint of the program itself) can check it.</p>
-<ul>
-<li><b>Checking is fast.</b> Ours take 18 to 21 milliseconds.</li>
-<li><b>The checker never sees the inputs.</b> Only what the program chooses to publish.</li>
-<li><b>It can't be faked.</b> Making a valid proof for an output the program didn't compute is infeasible.</li>
-</ul>
-<p>So proving inference is two jobs: write the model as a program ZisK can run, and decide exactly what it publishes. This post is
-about the second; <a href="how-to-prove-a-model-with-zisk.html">the next one</a> is about the first.</p>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>The 18 to 21 ms is the verifier call alone. Downloading a proof, and checking a long conversation proof by proof, add time.</li><li>The inputs stay out of the proof, but a published fingerprint of something guessable can be guessed: someone who knows the prompt and history can hash likely replies and compare.</li></ul></aside>
+<h2>2. Each token becomes a list of numbers</h2>
+<p>The model itself is a file of 260,032 numbers, called <b>weights</b>, fixed when it was trained. The first part of the file is a table with one
+row of 64 numbers per token, and reading a token means looking up its row, so "␣Once" (ID 403) becomes 0.004, −0.170, 0.031, −0.858 and 60 more.
+From here on, everything the model does is arithmetic on lists of 64 numbers.</p>
 
-<h2>What the proof publishes</h2>
-<p>"The model said this" is too vague to prove. The program publishes <b>fingerprints</b> instead. A fingerprint is a hash, here
-SHA-256: a 32-byte code computed from any amount of data. Change one bit of the data and the code changes completely, and nobody
-can find two different pieces of data with the same code.</p>
-<div class="chart diagram"><div class="in"><div class="flow3">
-<div class="lane"><div class="h">Goes in · private</div>
-<div class="node">the weights</div><div class="node">the model's memory</div><div class="node">the story so far</div><div class="node">your line</div></div>
-<div class="arrow">→</div>
-<div class="lane vm"><div class="h">Inside ZisK · proven</div>
-<div class="op"><i>1</i>fingerprint the weights</div><div class="op"><i>2</i>fingerprint the memory</div>
-<div class="op"><i>3</i>run the model</div><div class="op"><i>4</i>fingerprint the new story and memory</div></div>
-<div class="arrow">→</div>
-<div class="lane"><div class="h">Comes out · public</div>
-<div class="out">which model</div><div class="out">story before → after</div><div class="out">memory before → after</div>
-<div class="out proof">+ the proof</div></div>
-</div></div><div class="foot"><div>one proof, one sentence</div><div>only fingerprints come out</div><div>stories15M</div></div></div>
-<p>The program gets the weights, the model's memory from last time, the story so far and your line. Inside ZisK it fingerprints the
-weights and the memory, runs the model until it finishes a sentence, then fingerprints the new story and memory. Only the fingerprints
-come out, 164 bytes in all:</p>
-<div class="chart diagram"><div class="in"><div class="layout">
-<div style="flex:32"><b>model</b><span>32 B</span></div><div style="flex:32"><b>story before</b><span>32 B</span></div>
-<div style="flex:32"><b>story after</b><span>32 B</span></div><div style="flex:32"><b>memory before</b><span>32 B</span></div>
-<div style="flex:32"><b>memory after</b><span>32 B</span></div><div style="flex:4" class="tiny"><b>pos</b><span>4</span></div>
-</div></div><div class="foot"><div>164 bytes, to scale</div><div>five fingerprints + a position</div><div>core/src/lib.rs</div></div></div>
-<ul>
-<li><b>Model:</b> pins every weight. A different model, or one changed weight, gives a different code.</li>
-<li><b>Story before and after:</b> pins the text: every token so far, then every token including your line and the reply.</li>
-<li><b>Memory before and after:</b> pins the model's internal state, so the next proof can't start from a doctored one.</li>
-<li><b>Position:</b> where in the conversation this step starts.</li>
-</ul>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>The model fingerprint pins the exact bytes the program reads: for stories15M, a converted BF16 file. Two different 32-bit originals could round to the same file.</li></ul></aside>
+<h2>3. Looking back: attention</h2>
+<p>To write the next token, the model has to look back at what came before. In each of its 5 layers, every token turns its 64 numbers into three
+lists by multiplying them with three weight tables: a <b>query</b> (what it's looking for), a <b>key</b> (what it offers) and a <b>value</b> (what
+it passes on). The current token's query is compared with the key of every token so far, itself included, which gives one score each.
+Then <b>softmax</b> turns those scores into shares that add up to 1: raise e to the power of each score and divide by the total, so the big
+scores take most of the share. The token takes that share of each token's value, and here is one real case from our sentence:</p>
+<div class="chart diagram"><div class="in"><div class="attn"><div class="r"><code>(start)</code><span class="bar"><i style="width:19%"></i></span><span class="w">0.06</span></div><div class="r"><code>␣Once</code><span class="bar"><i style="width:45%"></i></span><span class="w">0.15</span></div><div class="r"><code>␣upon</code><span class="bar"><i style="width:30%"></i></span><span class="w">0.10</span></div><div class="r"><code>␣a</code><span class="bar"><i style="width:64%"></i></span><span class="w">0.21</span></div><div class="r"><code>␣time</code><span class="bar"><i style="width:18%"></i></span><span class="w">0.06</span></div><div class="r"><code>,</code><span class="bar"><i style="width:8%"></i></span><span class="w">0.03</span></div><div class="r"><code>␣there</code><span class="bar"><i style="width:3%"></i></span><span class="w">0.01</span></div><div class="r"><code>␣was</code><span class="bar"><i style="width:11%"></i></span><span class="w">0.04</span></div><div class="r"><code>␣a</code><span class="bar"><i style="width:91%"></i></span><span class="w">0.30</span></div><div class="r"><code>␣little</code><span class="bar"><i style="width:6%"></i></span><span class="w">0.02</span></div><div class="r"><code>␣g</code><span class="bar"><i style="width:3%"></i></span><span class="w">0.01</span></div></div><div class="cap">Halfway through writing "girl", one attention head in the last layer shares its focus across every token so far, itself included, and the shares add up to 1.</div></div><div class="foot"><div>stories260K, last layer, head 1, FP32 reference</div></div></div>
 
-<h2>Catching a forgery</h2>
-<p>We gave Andrej Karpathy's story model stories15M the line <em>"Once upon a time, a little robot named Pip lived in a lighthouse by the
-sea."</em> It wrote <em>"Pip was a very happy robot, but one day he felt very lonely."</em>, and ZisK proved it. Then we tried to cheat.
-To check any claim, you compute the fingerprint the claim would need and compare it with the one in the proof:</p>
-<div class="chart diagram"><div class="in"><div class="forge2">
-<div class="row head"><span>the claim</span><span>its fingerprint</span><span>in the proof</span><span></span></div>
-<div class="row"><span>"…felt very <b>lonely</b>."</span><code>f401…f66f</code><code>f401…f66f</code><span class="ok">✓ matches</span></div>
-<div class="row"><span>"…felt very <b>angry</b>."</span><code>d122…9551</code><code>f401…f66f</code><span class="bad">✗ caught</span></div>
-<div class="row"><span>"stories260K wrote it"</span><code>3387…5cb1</code><code>42c3…70a8</code><span class="bad">✗ caught</span></div>
-</div></div><div class="foot"><div>recompute, then compare</div><div>real values, shortened</div><div>Source: our demo</div></div></div>
-<p>Change one word and the story fingerprint no longer matches. Claim another model wrote it and the model fingerprint no longer
-matches. Nobody can produce a proof that does match, short of the model actually writing it.</p>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>The original proof still verifies; what fails is the match between its fingerprints and the edited claim.</li><li>Another model could, in principle, write the same sentence. The proof says this program, with these weights and this history, wrote it, choosing the top-scoring token each time.</li></ul></aside>
+<h2>4. The memory</h2>
+<p>Each token's keys and values are needed again by every later token, so the model keeps them instead of recomputing them, in a store called the
+<b>KV cache</b>, its memory of the text so far. For stories260K it grows by 1,280 bytes per position, so by the end of our sentence, at 16 positions,
+it holds 16 × 1,280 = 20,480 bytes, and if the conversation continues, the next step starts from exactly this memory.</p>
 
-<h2>How to check it yourself</h2>
+<h2>5. Choosing the next token</h2>
+<p>After attention, each layer runs the feed-forward: two weight tables widen every token's numbers, a gate combines the two results, and a
+third table brings them back to 64 numbers, which are added back. After the
+last layer, the model compares its final 64 numbers with the row of every token in its vocabulary, which gives 512 scores, and the program simply
+takes the highest; the chart shows the probability the model gave each candidate. Here is our sentence being written:</p>
+<div class="chart diagram"><div class="in"><div class="nextanim" data-steps='{"start": "Once upon a time", "steps": [{"pos": 4, "top": [[",", 0.9688], [" there", 0.0287], [" in", 0.0003], [" on", 0.0003], ["ut", 0.0002]]}, {"pos": 5, "top": [[" there", 0.9339], [" in", 0.0508], [" a", 0.0107], [" on", 0.001], [" ", 0.0004]]}, {"pos": 6, "top": [[" was", 0.9842], [" we", 0.0079], [" li", 0.006], [" a", 0.0003], [" had", 0.0002]]}, {"pos": 7, "top": [[" a", 0.9992], [" very", 0.0001], [" s", 0.0001], [" so", 0.0001], [" m", 0.0001]]}, {"pos": 8, "top": [[" little", 0.6102], [" big", 0.0738], [" b", 0.066], [" c", 0.03], [" g", 0.0287]]}, {"pos": 9, "top": [[" g", 0.6403], [" b", 0.2754], [" do", 0.0215], [" c", 0.012], [" f", 0.0098]]}, {"pos": 10, "top": [["ir", 0.9951], ["r", 0.0017], ["u", 0.0005], ["i", 0.0005], ["oo", 0.0004]]}, {"pos": 11, "top": [["l", 0.9993], ["a", 0.0004], ["r", 0.0001], ["oo", 0.0001], ["ll", 0.0]]}, {"pos": 12, "top": [[" named", 0.9814], [" w", 0.0093], [".", 0.0039], [" c", 0.0027], [" in", 0.0003]]}, {"pos": 13, "top": [[" Lily", 0.9263], [" ", 0.0248], [" S", 0.0186], [" L", 0.0143], [" M", 0.0123]]}, {"pos": 14, "top": [[".", 0.9321], [" w", 0.0612], [" and", 0.0012], [" named", 0.0009], [" lo", 0.0005]]}]}'></div></div><div class="foot"><div>stories260K, FP32 reference</div></div></div>
+<p>Each token costs about 259,000 multiply-adds with the weights, and every step is fixed arithmetic, so the same weights and the same input
+give the same sentence every time, which is exactly what makes it possible to prove.</p>
+
+<h2>One token, all the way through</h2>
+<p>Here is everything above in one place, for one real step of our sentence, where the model has just read "␣g" and is about to write "ir":</p>
+<div class="chart diagram"><div class="in"><div class="tflow" data-d='{"emb": [-0.0551, -0.0812, -0.1802, -0.2183, 0.5879, -0.38, -0.0342, -0.1196, 0.1344, 0.1632, -0.0568, -0.0916, -0.0706, -0.1914, -0.1802, -0.1859, -0.0608, 0.0373, -0.0718, -0.0386, -0.092, -0.1476, -0.106, -0.1006, -0.1219, -0.0789, 0.3486, -0.0471, 0.1229, -0.1056, 0.2665, 0.1929, -0.2435, 0.0712, 0.0056, -0.3347, -0.1055, 0.0706, -0.2056, -0.2102, 0.3221, -0.0329, -0.1988, -0.0149, -0.2244, 0.3371, 0.0018, 0.0514, -0.0113, -0.1731, -0.2984, -0.1242, -0.1857, -0.1659, 0.2764, 0.0072, 0.4834, -0.2333, -0.1565, -0.1598, 0.0849, 0.3827, -0.0794, -0.2723], "wq": [[0.0444, 0.0797, -0.0089, 0.0199, 0.0262, -0.0392, 0.0363, -0.0085, -0.2239, -0.2926, -0.0268, 0.0132, 0.1206, 0.1243, -0.1514, 0.0301], [0.2246, 0.1287, -0.0613, -0.1392, 0.0732, -0.0066, 0.046, -0.0356, -0.115, -0.1812, 0.1674, 0.2326, 0.0599, 0.1401, 0.146, -0.0158], [0.0554, 0.081, -0.2863, -0.0126, 0.206, -0.0157, -0.1555, 0.2339, -0.0412, 0.0146, -0.0164, -0.2812, 0.4138, 0.1324, -0.2371, -0.1068], [0.0357, 0.1091, 0.0475, 0.0155, -0.1692, 0.0323, 0.1599, -0.2374, 0.0478, 0.0525, -0.0339, 0.2255, -0.1089, -0.1151, 0.0272, 0.0547], [-0.1272, 0.0056, -0.2334, -0.0807, 0.0581, -0.06, -0.236, 0.1056, -0.2305, -0.0621, -0.0453, -0.1894, 0.3843, -0.0835, -0.3886, -0.1209], [-0.1018, 0.1706, -0.1871, 0.1706, -0.0426, 0.1488, 0.1319, -0.0855, 0.3359, 0.2507, -0.1463, -0.0452, -0.0989, -0.1838, 0.2187, 0.1516], [-0.0648, 0.0689, -0.0453, 0.0242, -0.0717, 0.0429, 0.0502, -0.0637, 0.1167, 0.0316, -0.0664, 0.138, -0.0123, -0.0652, 0.0479, 0.0901], [-0.1418, 0.1949, -0.2338, -0.221, 0.2488, 0.0657, -0.6188, 0.4831, -0.5446, -0.7959, 0.0791, -0.1588, 0.898, 0.2601, -0.865, -0.1956], [0.0178, 0.27, 0.2254, 0.1695, -0.0419, 0.0229, -0.0428, -0.0941, -0.0557, 0.1016, 0.0041, -0.0258, -0.0152, 0.0998, 0.0044, -0.0029], [-0.1598, -0.1229, -0.1579, -0.0241, -0.0737, -0.0785, -0.0453, 0.0071, -0.1056, -0.0741, 0.1149, -0.0209, 0.0693, -0.1371, -0.0038, -0.1228], [-0.038, -0.0968, -0.0134, -0.1165, 0.1368, -0.1761, -0.0322, 0.0231, 0.007, 0.0151, -0.0622, 0.0804, -0.0901, -0.0352, -0.0026, -0.1487], [-0.0236, 0.0613, -0.0296, -0.0558, 0.0661, 0.0695, 0.0202, 0.0302, 0.1323, 0.0421, 0.1057, -0.0259, -0.0073, -0.0018, 0.0354, 0.0822], [0.0102, -0.0387, -0.261, -0.1336, 0.3312, -0.133, -0.0035, 0.0683, -0.0047, 0.0257, -0.0333, 0.08, -0.0436, -0.2283, 0.0733, -0.0738], [0.204, 0.1236, -0.1795, -0.1238, 0.0837, 0.1476, 0.0747, 0.0228, -0.037, 0.3311, 0.1711, 0.1663, -0.0058, -0.0913, 0.0847, 0.1192], [0.1013, 0.0253, -0.0823, -0.1313, 0.0986, 0.0891, 0.0761, 0.0573, 0.0643, 0.1782, 0.1159, 0.1279, -0.0682, -0.1068, 0.0461, 0.0598], [0.0387, -0.011, -0.0095, -0.3785, 0.6296, -0.229, 0.0211, 0.2046, -0.0362, -0.0125, 0.3583, 0.3345, -0.185, -0.2288, -0.1395, -0.3579]], "names": ["(start)", "\u2423Once", "\u2423upon", "\u2423a", "\u2423time", ",", "\u2423there", "\u2423was", "\u2423a", "\u2423little", "\u2423g"], "scores": [10.455, 11.341, 10.949, 11.7, 10.445, 9.626, 8.735, 9.952, 12.042, 9.333, 8.75], "shares": [0.062, 0.15, 0.101, 0.215, 0.061, 0.027, 0.011, 0.037, 0.303, 0.02, 0.011], "logits": [["ir", 15.61], ["r", 9.21], ["u", 7.96], ["i", 7.95], ["oo", 7.72]], "probs": [0.9951, 0.0017, 0.0005, 0.0005, 0.0004]}'></div></div><div class="foot"><div>stories260K, FP32 reference, one head shown in step 4</div></div></div>
+
+<h2>6. Proving it</h2>
+<p>There are other ways to get this kind of assurance: you could rerun the model yourself, or trust hardware that runs the model in a
+sealed enclave and signs a report of what ran, called a <b>TEE</b>. Here we use a proof, which the checker can verify without the weights and without
+trusting anyone's hardware.</p>
+<p>So the same run happens inside <b>ZisK</b>, a virtual machine that, besides running a program, produces a <b>proof</b>: a few hundred kilobytes
+saying <em>this program ran on some inputs and produced this output</em>, which anyone can check in about 20 milliseconds. We use ZisK’s hash-based STARK proofs, a proof design intended to resist attacks by quantum computers.</p>
+<p>The program is the model, exactly as above. For stories260K the weights are built into the program itself, and its inputs are the memory
+so far (empty here), the story fingerprint so far (zeros here) and your 4 tokens. It runs the model until the sentence ends, then publishes five <b>fingerprints</b> and the starting position, 164 bytes in all. The
+fingerprints are SHA-256 hashes, 32-byte codes that change completely if a single bit of what they cover changes. A proof of this sentence
+would publish:</p>
+<div class="chart diagram"><div class="in"><div class="pubs">
+<div><span>model (model_hash)</span><code>3387…5cb1</code><em>the fingerprint of all 260,032 weights</em></div>
+<div><span>story before (story_in)</span><code>0000…0000</code><em>nothing written yet</em></div>
+<div><span>story after (story_out)</span><code>b1d5…9331</code><em>your 4 tokens and the model's 11</em></div>
+<div><span>KV cache before and after (kv_in, kv_out)</span><code>fingerprints</code><em>of the cache, empty and after 16 tokens</em></div>
+<div><span>position</span><code>0</code><em>where this step starts</em></div>
+</div></div><div class="foot"><div>expected public output for this sentence, 164 bytes</div></div></div>
+<p>Together they say that the model with fingerprint <code>3387…5cb1</code>, starting from an empty memory and reading your 4 tokens, wrote exactly
+the 11 tokens behind <code>b1d5…9331</code>, and the verifier can check that without downloading the weights.</p>
+
+<h2>7. Checking it</h2>
+<p>Say someone hands you the sentence and its proof. Checking takes three steps, in this order:</p>
 <ol>
-<li><b>Decide what you trust, before you look.</b> Get the program's key and the model's fingerprint from a source you trust, not from
-the service that sent the proof. Otherwise it could send a valid proof of a different program.</li>
-<li><b>Check the proof and read its 164 bytes.</b> Confirm the model fingerprint. For a first turn, expect position 0, an all-zero story
-fingerprint, and the fingerprint of an empty memory. For later turns, expect "before" to equal the previous proof's "after".</li>
-<li><b>Check the words.</b> Turn the text back into token IDs with the agreed tokenizer, compute the story fingerprint yourself, and
-compare it with "story after".</li>
+<li><b>Verify the proof against the program you expect.</b> Get the program's key and the model's fingerprint from a source you trust, not from
+whoever sent the proof, and run the verifier; only a proof that passes has a public output worth reading, since matching strings by themselves
+prove nothing, as anyone can type them.</li>
+<li><b>Read its public output.</b> Check that the model fingerprint is the one you expect, and that the story and memory start where they should,
+which for a first turn means position 0, an empty story and an empty memory.</li>
+<li><b>Recompute the story fingerprint yourself.</b> Take the exact token IDs, split into what you typed and what the model wrote, hash them,
+and compare the result with "story after", then decode the IDs with the model's tokenizer to check the text you were shown. Go from IDs to
+text, not text to IDs: different token sequences can print the same text.</li>
 </ol>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>The story fingerprint is SHA-256 of: the previous fingerprint, then the number of your tokens and their IDs, then the number of reply tokens and their IDs, each a 32-bit little-endian integer. The counts matter: moving a word from your line into the reply changes the fingerprint even if the text reads the same.</li><li>An empty memory's fingerprint is SHA-256 of four zero bytes (the position count, with no cache after it).</li><li>The <a href="https://github.com/amiabix/zkStories">zkStories source</a> has the smaller example end to end. Re-checking the Pip sentence independently also needs its full proof and token IDs.</li></ul></aside>
+<div class="chart diagram"><div class="in"><div class="forge2">
+<div class="row head"><span>the claim</span><span>its fingerprint</span><span>expected public output</span><span></span></div>
+<div class="row"><span>"…a little girl named <b>Lily</b>."</span><code>b1d5…9331</code><code>b1d5…9331</code><span class="ok">✓ matches</span></div>
+<div class="row"><span>"…a little girl named <b>Tim</b>."</span><code>785c…4018</code><code>b1d5…9331</code><span class="bad">✗ caught</span></div>
+<div class="row"><span>"stories15M wrote it"</span><code>42c3…70a8</code><code>3387…5cb1</code><span class="bad">✗ caught</span></div>
+</div></div><div class="foot"><div>fingerprints computed from the token IDs</div></div></div>
+<p>Change "Lily" to "Tim" and the fingerprint becomes <code>785c…4018</code>, which isn't what the proof says, and claim the bigger
+stories15M wrote it and the model fingerprint doesn't match either.</p>
 
-<h2>What a proof doesn't tell you</h2>
-<ul>
-<li><b>Whose weights they are.</b> It binds a weights file, not an author. Rebuild the file from the published checkpoint and compare fingerprints.</li>
-<li><b>That you were served this answer.</b> A valid proof can be shown again later. It carries no timestamp and says nothing about which server answered.</li>
-<li><b>Anything outside the program.</b> Turning text into tokens and back happens outside; the proof covers the tokens.</li>
-<li><b>That the answer is true.</b> Only that the model produced it.</li>
-</ul>
-<p>Next: <a href="how-to-prove-a-model-with-zisk.html">how to turn a model into a program ZisK can prove</a>.</p>
+<h2>Why the split matters</h2>
+<p>Here's the subtle one. Suppose the claim is that you typed <em>"Once upon a time,"</em>, comma included, and the model wrote <em>"there was a
+little girl named Lily."</em> Every visible character is the same, but it's a different claim about what the model wrote, and its fingerprint is
+<code>578f…10c9</code>, not <code>b1d5…9331</code>. That's because the story fingerprint covers the count and IDs of your
+tokens, then the count and IDs of the model's, so the line between them is part of what's proven: the same printed sentence makes two different
+claims depending on who supplied the comma, and the proof tells them apart.</p>
+<p>Next: <a href="how-to-prove-a-model-with-zisk.html">what the program inside ZisK actually does, step by step</a>, for a bigger model,
+stories15M.</p>
 </div><div class="next"><a href="../index.html">← All posts</a><a href="how-to-prove-a-model-with-zisk.html">Next: How to prove a model with ZisK</a></div></div>
 <canvas id="dust" aria-hidden="true"></canvas>
 <canvas id="ground" aria-hidden="true"></canvas>
 <canvas id="pix" aria-hidden="true"></canvas>
-<script src="../assets/bonsai.js"></script>
-<script src="../assets/dust.js"></script>
-<script src="../assets/garden.js"></script>
+<script src="../assets/bonsai.js?v=1796389157"></script>
+<script src="../assets/dust.js?v=1796389157"></script>
+<script src="../assets/garden.js?v=1796389157"></script>
+<script src="../assets/nextanim.js?v=1796389157"></script>
+<script src="../assets/anim.js?v=1796389157"></script>
+<script src="../assets/tokenflow.js?v=1796389157"></script>
+<script src="../assets/zisk.js?v=1796389157"></script>
 </body>
 </html>
