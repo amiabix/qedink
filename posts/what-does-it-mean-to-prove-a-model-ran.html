@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What does it mean to prove an AI model ran? · Aletheia</title>
+<link rel="stylesheet" href="../assets/style.css">
+<body data-notes="3">
+<header class="top"><a href="../index.html">Aletheia</a></header>
+<div class="post"><div class="meta">04.12.2026<br>By Ayush<div class="gap"></div>[01] &nbsp;Part 1 of 3<br>[A] &nbsp;<a href="../index.html">All posts</a></div><h1 class="title">What does it mean to prove an AI model ran?</h1><div class="body">
+<p class="lede">You ask an AI model a question and get an answer back. You can't see the model, or the computer it ran on. You're
+trusting whoever runs it that the answer came from the model they named, from your question, unchanged. This series is about
+replacing that trust with something you can check.</p>
+
+<h2>Why trust isn't always enough</h2>
+<p>Most of the time, trusting the provider is fine. But incentives don't always line up: a smaller model is cheaper to run than the
+one you paid for, and an answer can be edited after it's written. Some settings need more than a promise: a court weighing evidence,
+a contract that depends on an AI's output, or one AI agent paying another for work. There, you want to <em>check</em> what ran.</p>
+
+<h2>Three ways to check</h2>
+<div class="chart diagram"><div class="in"><div class="ways">
+<div><div class="k">Run it again</div><dl><dt>You need</dt><dd>the weights and a GPU</dd>
+<dt>You trust</dt><dd>your own copy</dd><dt>To check</dt><dd>a whole inference</dd></dl></div>
+<div><div class="k">Trust hardware</div><dl><dt>You need</dt><dd>a signed report from a sealed chip</dd>
+<dt>You trust</dt><dd>the chip and its maker</dd><dt>To check</dt><dd>a signature</dd></dl></div>
+<div class="on"><div class="k">Check a proof</div><dl><dt>You need</dt><dd>the proof and the program's key</dd>
+<dt>You trust</dt><dd>the math, and the program you pinned</dd><dt>To check</dt><dd>about 20 ms</dd></dl></div>
+</div></div><div class="foot"><div>three ways to check</div><div>this series: the third</div><div>20 ms: our verifier</div></div></div>
+<p><b>Running it again</b> needs no one's word, but you need the same weights (often private) and a GPU to run them. <b>Trusting
+hardware</b> moves the trust to a chip: some processors run code in a sealed enclave, a TEE, and sign a report of what ran.
+<a href="https://lucidcomputing.ai/">Lucid Computing</a> serves inference this way. <b>Checking a proof</b> needs neither weights nor a
+GPU, and anyone can do it. The cost moves to whoever makes the proof. That's the approach this series is about.</p>
+
+<h2>What a proof is</h2>
+<p>We use <b>ZisK</b>, a zero-knowledge virtual machine. You give ZisK a program and its inputs. It runs the program like a normal
+computer, records every step, and produces a <b>proof</b>: a few hundred kilobytes saying <em>this program, run on some inputs,
+produced this output</em>. Anyone with the proof and the program's <b>key</b> (a fingerprint of the program itself) can check it.</p>
+<ul>
+<li><b>Checking is fast.</b> Ours take 18 to 21 milliseconds.</li>
+<li><b>The checker never sees the inputs.</b> Only what the program chooses to publish.</li>
+<li><b>It can't be faked.</b> Making a valid proof for an output the program didn't compute is infeasible.</li>
+</ul>
+<p>So proving inference is two jobs: write the model as a program ZisK can run, and decide exactly what it publishes. This post is
+about the second; <a href="how-to-prove-a-model-with-zisk.html">the next one</a> is about the first.</p>
+<aside class="careful"><div class="t">For the careful reader</div><ul><li>The 18 to 21 ms is the verifier call alone. Downloading a proof, and checking a long conversation proof by proof, add time.</li><li>The inputs stay out of the proof, but a published fingerprint of something guessable can be guessed: someone who knows the prompt and history can hash likely replies and compare.</li></ul></aside>
+
+<h2>What the proof publishes</h2>
+<p>"The model said this" is too vague to prove. The program publishes <b>fingerprints</b> instead. A fingerprint is a hash, here
+SHA-256: a 32-byte code computed from any amount of data. Change one bit of the data and the code changes completely, and nobody
+can find two different pieces of data with the same code.</p>
+<div class="chart diagram"><div class="in"><div class="flow3">
+<div class="lane"><div class="h">Goes in · private</div>
+<div class="node">the weights</div><div class="node">the model's memory</div><div class="node">the story so far</div><div class="node">your line</div></div>
+<div class="arrow">→</div>
+<div class="lane vm"><div class="h">Inside ZisK · proven</div>
+<div class="op"><i>1</i>fingerprint the weights</div><div class="op"><i>2</i>fingerprint the memory</div>
+<div class="op"><i>3</i>run the model</div><div class="op"><i>4</i>fingerprint the new story and memory</div></div>
+<div class="arrow">→</div>
+<div class="lane"><div class="h">Comes out · public</div>
+<div class="out">which model</div><div class="out">story before → after</div><div class="out">memory before → after</div>
+<div class="out proof">+ the proof</div></div>
+</div></div><div class="foot"><div>one proof, one sentence</div><div>only fingerprints come out</div><div>stories15M</div></div></div>
+<p>The program gets the weights, the model's memory from last time, the story so far and your line. Inside ZisK it fingerprints the
+weights and the memory, runs the model until it finishes a sentence, then fingerprints the new story and memory. Only the fingerprints
+come out, 164 bytes in all:</p>
+<div class="chart diagram"><div class="in"><div class="layout">
+<div style="flex:32"><b>model</b><span>32 B</span></div><div style="flex:32"><b>story before</b><span>32 B</span></div>
+<div style="flex:32"><b>story after</b><span>32 B</span></div><div style="flex:32"><b>memory before</b><span>32 B</span></div>
+<div style="flex:32"><b>memory after</b><span>32 B</span></div><div style="flex:4" class="tiny"><b>pos</b><span>4</span></div>
+</div></div><div class="foot"><div>164 bytes, to scale</div><div>five fingerprints + a position</div><div>core/src/lib.rs</div></div></div>
+<ul>
+<li><b>Model:</b> pins every weight. A different model, or one changed weight, gives a different code.</li>
+<li><b>Story before and after:</b> pins the text: every token so far, then every token including your line and the reply.</li>
+<li><b>Memory before and after:</b> pins the model's internal state, so the next proof can't start from a doctored one.</li>
+<li><b>Position:</b> where in the conversation this step starts.</li>
+</ul>
+<aside class="careful"><div class="t">For the careful reader</div><ul><li>The model fingerprint pins the exact bytes the program reads: for stories15M, a converted BF16 file. Two different 32-bit originals could round to the same file.</li></ul></aside>
+
+<h2>Catching a forgery</h2>
+<p>We gave Andrej Karpathy's story model stories15M the line <em>"Once upon a time, a little robot named Pip lived in a lighthouse by the
+sea."</em> It wrote <em>"Pip was a very happy robot, but one day he felt very lonely."</em>, and ZisK proved it. Then we tried to cheat.
+To check any claim, you compute the fingerprint the claim would need and compare it with the one in the proof:</p>
+<div class="chart diagram"><div class="in"><div class="forge2">
+<div class="row head"><span>the claim</span><span>its fingerprint</span><span>in the proof</span><span></span></div>
+<div class="row"><span>"…felt very <b>lonely</b>."</span><code>f401…f66f</code><code>f401…f66f</code><span class="ok">✓ matches</span></div>
+<div class="row"><span>"…felt very <b>angry</b>."</span><code>d122…9551</code><code>f401…f66f</code><span class="bad">✗ caught</span></div>
+<div class="row"><span>"stories260K wrote it"</span><code>3387…5cb1</code><code>42c3…70a8</code><span class="bad">✗ caught</span></div>
+</div></div><div class="foot"><div>recompute, then compare</div><div>real values, shortened</div><div>Source: our demo</div></div></div>
+<p>Change one word and the story fingerprint no longer matches. Claim another model wrote it and the model fingerprint no longer
+matches. Nobody can produce a proof that does match, short of the model actually writing it.</p>
+<aside class="careful"><div class="t">For the careful reader</div><ul><li>The original proof still verifies; what fails is the match between its fingerprints and the edited claim.</li><li>Another model could, in principle, write the same sentence. The proof says this program, with these weights and this history, wrote it, choosing the top-scoring token each time.</li></ul></aside>
+
+<h2>How to check it yourself</h2>
+<ol>
+<li><b>Decide what you trust, before you look.</b> Get the program's key and the model's fingerprint from a source you trust, not from
+the service that sent the proof. Otherwise it could send a valid proof of a different program.</li>
+<li><b>Check the proof and read its 164 bytes.</b> Confirm the model fingerprint. For a first turn, expect position 0, an all-zero story
+fingerprint, and the fingerprint of an empty memory. For later turns, expect "before" to equal the previous proof's "after".</li>
+<li><b>Check the words.</b> Turn the text back into token IDs with the agreed tokenizer, compute the story fingerprint yourself, and
+compare it with "story after".</li>
+</ol>
+<aside class="careful"><div class="t">For the careful reader</div><ul><li>The story fingerprint is SHA-256 of: the previous fingerprint, then the number of your tokens and their IDs, then the number of reply tokens and their IDs, each a 32-bit little-endian integer. The counts matter: moving a word from your line into the reply changes the fingerprint even if the text reads the same.</li><li>An empty memory's fingerprint is SHA-256 of four zero bytes (the position count, with no cache after it).</li><li>The <a href="https://github.com/amiabix/zkStories">zkStories source</a> has the smaller example end to end. Re-checking the Pip sentence independently also needs its full proof and token IDs.</li></ul></aside>
+
+<h2>What a proof doesn't tell you</h2>
+<ul>
+<li><b>Whose weights they are.</b> It binds a weights file, not an author. Rebuild the file from the published checkpoint and compare fingerprints.</li>
+<li><b>That you were served this answer.</b> A valid proof can be shown again later. It carries no timestamp and says nothing about which server answered.</li>
+<li><b>Anything outside the program.</b> Turning text into tokens and back happens outside; the proof covers the tokens.</li>
+<li><b>That the answer is true.</b> Only that the model produced it.</li>
+</ul>
+<p>Next: <a href="how-to-prove-a-model-with-zisk.html">how to turn a model into a program ZisK can prove</a>.</p>
+</div><div class="next"><a href="../index.html">← All posts</a><a href="how-to-prove-a-model-with-zisk.html">Next: How to prove a model with ZisK</a></div></div>
+<canvas id="dust" aria-hidden="true"></canvas>
+<canvas id="ground" aria-hidden="true"></canvas>
+<canvas id="pix" aria-hidden="true"></canvas>
+<script src="../assets/bonsai.js"></script>
+<script src="../assets/dust.js"></script>
+<script src="../assets/garden.js"></script>
+</body>
+</html>

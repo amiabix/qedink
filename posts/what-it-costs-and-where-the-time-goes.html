@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What it costs, and where the time goes · Aletheia</title>
+<link rel="stylesheet" href="../assets/style.css">
+<body data-notes="3">
+<header class="top"><a href="../index.html">Aletheia</a></header>
+<div class="post"><div class="meta">04.12.2026<br>By Ayush<div class="gap"></div>[03] &nbsp;Part 3 of 3<br>[A] &nbsp;<a href="../index.html">All posts</a></div><h1 class="title">What it costs, and where the time goes</h1><div class="body">
+<p class="lede">Checking a proof takes about 20 milliseconds. Making one takes minutes. That imbalance is the whole economics of
+proving inference, so it's worth knowing exactly where the minutes go. Every number here is from our runs on two RTX 5090 GPUs.</p>
+
+<h2>Steps</h2>
+<p>ZisK counts work in <b>steps</b>, one per instruction the guest runs. More steps generally means a longer proof. One stories15M
+sentence took 477 million steps. The proof at the end is always 412,800 bytes, however much work went in.</p>
+<aside class="careful"><div class="t">For the careful reader</div><ul><li>Steps alone don't predict seconds: two runs with the same count can use very different mixes of memory, arithmetic and precompiles.</li></ul></aside>
+
+<h2>Bigger proofs cost less per token</h2>
+<p>Every proof pays a fixed cost before it does anything useful, mostly fingerprinting 30 MB of weights. The more tokens one proof
+covers, the less each token pays:</p>
+<div class="chart"><div class="in"><h4>Generated tokens proven per hour</h4><div class="sub">stories15M, taller is better</div><div class="garden" data-plants='[["one token<br>per proof", 46, "46", "77.6 s each"], ["eight turns<br>in one proof", 64, "64", "56.4 s each"], ["a sentence<br>per proof", 321, "~320", "11.2 s each"]]'></div></div><div class="foot"><div>2× RTX 5090</div><div>ZisK</div><div>Source: our runs</div></div></div>
+<p>Proving a whole sentence at once comes out about seven times cheaper per token than proving token by token. Batching eight separate
+turns into one proof helps less: each turn still reads its own prompt and yields one token. The price of bigger proofs is waiting:
+the first sentence lands after about 2.5 minutes, where a first token took about 80 seconds.</p>
+<aside class="careful"><div class="t">For the careful reader</div><ul><li>The batch: eight one-token proofs at 77.6 s would take 620.8 s in a row; one proof covering the same eight turns took 451 s, about 27% less.</li><li>The sentence figure is 157.4 s for a 16-token prompt plus 14 generated tokens, divided by 14, so it includes the prompt work. Splitting the fixed cost from the per-token cost properly would need runs that vary only the reply length.</li></ul></aside>
+
+<h2>Where one proof's time goes</h2>
+<p>ZisK makes a proof in four stages. Here is one stories15M sentence, from the prover's own log:</p>
+<div class="chart"><div class="in"><h4>One proof, 157 seconds</h4><div class="sub">each square is about 2 seconds</div><div class="cells" style="--per:20"><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p3"></i></div><div class="legend"><span><i class="p0"></i>run the guest · 17.0 s</span><span><i class="p1"></i>build the witness · 15.8 s</span><span><i class="p2"></i>prove on the GPUs · 123.3 s</span><span><i class="p3"></i>final wrap · 0.7 s</span></div></div><div class="foot"><div>2× RTX 5090</div><div>ZisK</div><div>Source: our runs</div></div></div>
+<p>Running the model is the cheap part. Almost four fifths of the time is the GPU proving stage, and that grows with the work the guest
+does. So the main lever is simple: make the guest do less, without changing what it computes.</p>
+<aside class="careful"><div class="t">For the careful reader</div><ul><li>The four timers add to 156.8 s against 157.4 s elapsed. Some recursive work happens inside the GPU stage, so the final wrap alone doesn't measure recursion.</li></ul></aside>
+
+<h2>Faster, with the same answers</h2>
+<p>Four changes took the first stories15M proof from 212 s to 79 s. After each one, every output stayed bit for bit the same:</p>
+<div class="chart"><div class="in"><h4>stories15M, first token: proofs per hour</h4><div class="sub">after each change, taller is better</div><div class="garden" data-plants='[["the starting<br>point", 17, "17", "212 s"], ["convert weights<br>once, outside", 29, "29", "123.7 s"], ["read weights<br>in place", 38, "38", "94.3 s"], ["score only what&#39;s<br>read", 46, "46", "78.8 s"]]'></div></div><div class="foot"><div>2× RTX 5090</div><div>same outputs every step</div><div>Source: our runs</div></div></div>
+<ul>
+<li><b>Convert the weights once, outside the proof,</b> instead of inside every proof.</li>
+<li><b>Read the weights where they are</b> instead of copying 30 MB first.</li>
+<li><b>Only score what someone reads.</b> Scoring all 32,000 tokens is the biggest step in a small model, and for every token you typed
+except the last, nobody reads those scores.</li>
+</ul>
+<p>Two things outside the guest helped: keeping the prover running between proofs (about 82 s per proof instead of 91 s), and a second
+GPU (a stories260K turn went from 73 s to 42 s). More CPU threads did nothing; the GPUs are the bottleneck.</p>
+<aside class="careful"><div class="t">For the careful reader</div><ul><li>The position encoding is also now computed once per token instead of once per layer.</li><li>The second GPU, on the same stories260K input: 73.169 s → 42.115 s inside the prover (1.74×), 84.28 s → 54.54 s end to end (1.55×), but 73.17 → 84.23 GPU-seconds, about 15% more if you pay per card. Each ran once. <a href="../assets/evidence/stories260k-turn4.txt">Timing log</a>.</li><li>The persistent prover measured 81.5 to 83.9 s per proof; 64 and 96 witness threads were no faster than 32.</li></ul></aside>
+
+<h2>How far there is to go</h2>
+<p>Other teams prove far bigger models: Anthropic's <a href="https://www.anthropic.com/research/provable-inference">FlashProve</a> proves a
+4-bit version of the 400-billion-parameter Llama 4 Maverick, and SASH an 8-bit Llama 3.1 8B. Their proof systems are built around
+transformers and around smaller numbers, and they're much faster per parameter. Ours is a different trade: the model as it ships, written
+as ordinary code, with small proofs that check in milliseconds and chain from turn to turn.</p>
+<aside class="careful"><div class="t">For the careful reader</div><ul><li>Their numbers aren't directly comparable to ours. FlashProve reports about 110 prompt tokens per second for reading a 1,024-token prompt on one H100, which is a different job from generating tokens one at a time.</li><li>SASH splits greedy decoding into one-layer segments over up to 512 positions; a 4,096-token prompt with a 512-token answer takes 290 segment proofs. <a href="https://www.aisafety.sg/research/what-proving-llm-inference-actually-costs-research-note">SASH's accounting</a>.</li><li>A fair comparison would fix the model and its arithmetic, the prompt and output lengths, what's published, the hardware, and the time through to independent verification, with repeated cold and warm runs.</li></ul></aside>
+<p>Closing the gap is three kinds of work: making ZisK do less per token, with precompiles shaped like model operations; splitting big
+models into many proofs across many GPUs, as with Qwen3-4B; and more of the patient engineering that took 212 seconds down to 79 without
+changing a single answer.</p>
+</div><div class="next"><a href="../index.html">← All posts</a><a href="../index.html">All posts</a></div></div>
+<canvas id="dust" aria-hidden="true"></canvas>
+<canvas id="ground" aria-hidden="true"></canvas>
+<canvas id="pix" aria-hidden="true"></canvas>
+<script src="../assets/bonsai.js"></script>
+<script src="../assets/dust.js"></script>
+<script src="../assets/garden.js"></script>
+</body>
+</html>

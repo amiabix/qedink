@@ -1,0 +1,10 @@
+Key files staged
+Key files staged
+one 1796216996.875121289 1796217081.153521795
+[INFO] PilStark: GPU assignment: node_rank=0 numa=0 GPUs=[0(numa0)]
+2026-12-02T13:10:09.579917Z INFO: Zisk | Arith: 3 | BinaryAddHiHuge: 1 | BinaryAddHiLarge: 1 | BinaryAddLarge: 1 | BinaryExtension: 20 | BinaryLarge: 15 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | DotBf16: 2 | InputData: 1 | Main: 45 | Mem: 1 | MemAlignLarge: 4 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 103
+2026-12-02T13:11:20.915115Z INFO: Proof Time: 73.169 seconds
+two 1796217081.170609984 1796217135.707325632
+[INFO] PilStark: GPU assignment: node_rank=0 numa=0 GPUs=[1(numa0) 0(numa0)]
+2026-12-02T13:11:35.159832Z INFO: Zisk | Arith: 3 | BinaryAddHiHuge: 1 | BinaryAddHiLarge: 1 | BinaryAddLarge: 1 | BinaryExtension: 20 | BinaryLarge: 15 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | DotBf16: 2 | InputData: 1 | Main: 45 | Mem: 1 | MemAlignLarge: 4 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 103
+2026-12-02T13:12:15.368393Z INFO: Proof Time: 42.115 seconds
