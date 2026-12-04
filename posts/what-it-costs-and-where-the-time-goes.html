@@ -1,64 +1,170 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What it costs, and where the time goes · Aletheia</title>
-<link rel="stylesheet" href="../assets/style.css">
+<title>The heavy lifting: what proving a model costs · Aletheia</title>
+<link rel="stylesheet" href="../assets/style.css?v=1796389157">
 <body data-notes="3">
 <header class="top"><a href="../index.html">Aletheia</a></header>
-<div class="post"><div class="meta">04.12.2026<br>By Ayush<div class="gap"></div>[03] &nbsp;Part 3 of 3<br>[A] &nbsp;<a href="../index.html">All posts</a></div><h1 class="title">What it costs, and where the time goes</h1><div class="body">
-<p class="lede">Checking a proof takes about 20 milliseconds. Making one takes minutes. That imbalance is the whole economics of
-proving inference, so it's worth knowing exactly where the minutes go. Every number here is from our runs on two RTX 5090 GPUs.</p>
+<div class="post"><div class="meta">04.12.2026<br>By Ayush<div class="gap"></div>[03] &nbsp;Part 3 of 3<br>[A] &nbsp;<a href="../index.html">All posts</a></div><h1 class="title">The heavy lifting: what proving a model costs</h1><div class="body">
+<p class="lede">The first sentence of part 2's three-sentence story took 477 million guest steps and 157 seconds to prove. This post follows the
+weight: where the heavy work in a model is, which parts ZisK carries for it, which parts stay heavy, and what happens when the model gets 260
+times bigger. Every number comes from our runs, and most link to their logs.</p>
 
-<h2>Steps</h2>
-<p>ZisK counts work in <b>steps</b>, one per instruction the guest runs. More steps generally means a longer proof. One stories15M
-sentence took 477 million steps. The proof at the end is always 412,800 bytes, however much work went in.</p>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>Steps alone don't predict seconds: two runs with the same count can use very different mixes of memory, arithmetic and precompiles.</li></ul></aside>
+<h2>The heavy part of a model</h2>
+<p>Both stories models and Qwen3-4B are <b>decoder-only</b> transformers. There's no encoder, as in a translation model; there's a stack of
+decoder layers, and every token goes through all of them, once, to produce the next. Inside a layer almost all the arithmetic is the seven
+weight matrices: each output number is one row of weights times the token's numbers, so a token costs roughly one multiply-add per weight.
+Attention adds a second, smaller load that grows with the story, since each token looks back at every earlier one.</p>
+<table class="nums3">
+<tr><th></th><th>stories260K</th><th>stories15M</th><th>Qwen3-4B</th></tr>
+<tr><td>layers</td><td>5</td><td>6</td><td>36</td></tr>
+<tr><td>numbers per token</td><td>64</td><td>288</td><td>2,560</td></tr>
+<tr><td>layer multiply-adds per token</td><td>226,560</td><td>5,971,968</td><td>3,633,315,840</td></tr>
+<tr><td>scoring multiply-adds per token</td><td>32,768</td><td>9,216,000</td><td>388,956,160</td></tr>
+</table>
+<p>That's the load an unquantised proof has to carry: every one of those multiply-adds on BF16 weights, none of them swapped
+for a 4- or 8-bit stand-in. Qwen3-4B uses its BF16 checkpoint as published; for the two story models we converted the weight matrices from
+FP32 to BF16 once, and kept the normalisation weights in FP32.</p>
+<aside class="careful"><div class="t">How these are counted</div><ul><li>All counts are from the models' configs: rows × columns of each weight matrix, summed. stories260K's two rows add up to the 259,328 per token in part 1.</li><li>stories260K scores 512 tokens, stories15M 32,000 and Qwen3-4B 151,936, which is why the last row grows faster than the first.</li></ul></aside>
 
-<h2>Bigger proofs cost less per token</h2>
-<p>Every proof pays a fixed cost before it does anything useful, mostly fingerprinting 30 MB of weights. The more tokens one proof
-covers, the less each token pays:</p>
-<div class="chart"><div class="in"><h4>Generated tokens proven per hour</h4><div class="sub">stories15M, taller is better</div><div class="garden" data-plants='[["one token<br>per proof", 46, "46", "77.6 s each"], ["eight turns<br>in one proof", 64, "64", "56.4 s each"], ["a sentence<br>per proof", 321, "~320", "11.2 s each"]]'></div></div><div class="foot"><div>2× RTX 5090</div><div>ZisK</div><div>Source: our runs</div></div></div>
-<p>Proving a whole sentence at once comes out about seven times cheaper per token than proving token by token. Batching eight separate
-turns into one proof helps less: each turn still reads its own prompt and yields one token. The price of bigger proofs is waiting:
-the first sentence lands after about 2.5 minutes, where a first token took about 80 seconds.</p>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>The batch: eight one-token proofs at 77.6 s would take 620.8 s in a row; one proof covering the same eight turns took 451 s, about 27% less.</li><li>The sentence figure is 157.4 s for a 16-token prompt plus 14 generated tokens, divided by 14, so it includes the prompt work. Splitting the fixed cost from the per-token cost properly would need runs that vary only the reply length.</li></ul></aside>
+<h2>What ZisK lifts</h2>
+<p>ZisK proves a RISC-V program instruction by instruction, and on its own each multiply-add would be several instructions, each one proven. Instead
+the heavy, regular jobs go to <b>precompiles</b>, circuits that prove a whole operation at once. The guest uses two: <code>dot_bf16</code>
+for every weight multiply, and SHA-256 for fingerprinting the weights and the cache. We ran part 2's Pip sentence through ZisK's emulator,
+at the exact commit the guest pins, and asked it where the cost goes:</p>
+<div class="chart"><div class="in"><h4>What the emulator charges for the Pip sentence</h4><div class="sub">stories15M, 704,308,325 steps, one square per 1% of the emulator's cost estimate</div><div class="cells" style="--per:20"><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i></div><div class="legend"><span><i class="p2"></i>ordinary instructions, including all FP32 math, 75%</span><span><i class="p1"></i>dot_bf16, every weight multiply, 13%</span><span><i class="p0"></i>SHA-256, weights and cache, 5%</span><span><i class="o"></i>memory, 7%</span></div></div><div class="foot"><div>ZisK emulator at commit fd14e12, <a href="../assets/evidence/stories15m-pip-ziskemu-stats.txt">emulator report</a></div></div></div>
+<p>The counts match the code exactly. <code>dot_bf16</code> ran 1,240,384 times: 39 tokens through the layers, BOS, your 21 and the
+reply's 17, at 17,856 calls each, plus 17 runs of the classifier at 32,000. SHA-256 ran 483,285 compressions of 64-byte blocks: 474,859 for the 30 MB
+of weights, 8,425 for the grown cache and 1 for the empty one.</p>
+<p>So the model's heaviest math, 389,578,752 multiply-adds for this sentence, is 13% of the emulator's cost estimate. That's the lifting.</p>
 
-<h2>Where one proof's time goes</h2>
-<p>ZisK makes a proof in four stages. Here is one stories15M sentence, from the prover's own log:</p>
-<div class="chart"><div class="in"><h4>One proof, 157 seconds</h4><div class="sub">each square is about 2 seconds</div><div class="cells" style="--per:20"><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p3"></i></div><div class="legend"><span><i class="p0"></i>run the guest · 17.0 s</span><span><i class="p1"></i>build the witness · 15.8 s</span><span><i class="p2"></i>prove on the GPUs · 123.3 s</span><span><i class="p3"></i>final wrap · 0.7 s</span></div></div><div class="foot"><div>2× RTX 5090</div><div>ZisK</div><div>Source: our runs</div></div></div>
-<p>Running the model is the cheap part. Almost four fifths of the time is the GPU proving stage, and that grows with the work the guest
-does. So the main lever is simple: make the guest do less, without changing what it computes.</p>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>The four timers add to 156.8 s against 157.4 s elapsed. Some recursive work happens inside the GPU stage, so the final wrap alone doesn't measure recursion.</li></ul></aside>
+<h2>What stays heavy</h2>
+<p>Three quarters of the cost is everything that isn't a precompile, and that includes every floating-point operation. ZisK's RISC-V has no floating-point instructions,
+so every FP32 addition, multiplication, square root or exponential in RMSNorm, RoPE, attention, softmax and SwiGLU becomes a routine of
+integer instructions. Each layer has far fewer of these operations than multiply-adds, but each one is a whole routine of instructions instead of a slice
+of a precompile.</p>
+<p>And attention grows. Part 2's three-sentence story shows it: each sentence starts further into the story, so every token looks back over
+more cached positions.</p>
+<table class="nums3">
+<tr><th></th><th>sentence 1</th><th>sentence 2</th><th>sentence 3</th></tr>
+<tr><td>guest steps</td><td>477 million</td><td>870 million</td><td>1.53 billion</td></tr>
+<tr><td>proving time</td><td>157 s</td><td>235 s</td><td>360 s</td></tr>
+</table>
+<p>The sentences differ in length too, so not all of that growth is attention, but the direction is clear: the longer the story, the more
+the FP32 side weighs.</p>
 
-<h2>Faster, with the same answers</h2>
-<p>Four changes took the first stories15M proof from 212 s to 79 s. After each one, every output stayed bit for bit the same:</p>
-<div class="chart"><div class="in"><h4>stories15M, first token: proofs per hour</h4><div class="sub">after each change, taller is better</div><div class="garden" data-plants='[["the starting<br>point", 17, "17", "212 s"], ["convert weights<br>once, outside", 29, "29", "123.7 s"], ["read weights<br>in place", 38, "38", "94.3 s"], ["score only what&#39;s<br>read", 46, "46", "78.8 s"]]'></div></div><div class="foot"><div>2× RTX 5090</div><div>same outputs every step</div><div>Source: our runs</div></div></div>
+<h2>Steps aren't seconds</h2>
+<p>Steps count instructions, but the prover pays for the machinery it fills, and precompiles fill it differently. Our three ways of hashing
+the same 30 MB on the same first one-word turn show it:</p>
+<table class="nums3">
+<tr><th></th><th>SHA-256</th><th>BLAKE3</th><th>Poseidon2</th></tr>
+<tr><td>guest steps</td><td>197.3 million</td><td>317.5 million</td><td>272.8 million</td></tr>
+<tr><td>precompile pieces</td><td>33</td><td>864</td><td>2,176</td></tr>
+<tr><td>proving time</td><td>78.8 s</td><td>364.5 s</td><td>718.1 s</td></tr>
+</table>
+<p>Poseidon2 ran fewer steps than BLAKE3 and took twice as long, because each of its pieces packs far less work. When we weigh a change, we
+count the pieces it adds, not just the steps.</p>
+
+<h2>Making the guest lighter</h2>
+<p>Three changes took the proof of a first one-word turn, the zkStories unit before sentences, from 212 s to 79 s. Each removes work instead of speeding it up, and after each one
+every output stayed bit for bit the same:</p>
+<div class="chart"><div class="in"><h4>stories15M, first one-word turn: proofs per hour</h4><div class="sub">after each change, taller is better</div><div class="garden" data-plants='[["the starting<br>point", 17, "17", "212 s"], ["convert weights<br>once, outside", 29, "29", "123.7 s"], ["read weights<br>in place", 38, "38", "94.3 s"], ["score only what&#39;s<br>read", 46, "46", "78.8 s"]]'></div></div><div class="foot"><div>2× RTX 5090, same outputs after every change, from our proving runs</div></div></div>
 <ul>
-<li><b>Convert the weights once, outside the proof,</b> instead of inside every proof.</li>
-<li><b>Read the weights where they are</b> instead of copying 30 MB first.</li>
-<li><b>Only score what someone reads.</b> Scoring all 32,000 tokens is the biggest step in a small model, and for every token you typed
-except the last, nobody reads those scores.</li>
+<li><b>Convert the weights once, outside the proof.</b> Rounding 15 million weights from FP32 to BF16 inside every proof was pure overhead;
+done once on the host, it leaves every proof.</li>
+<li><b>Read the weights where they are</b> instead of copying 30 MB first, which removes 30 MB of memory traffic from every proof.</li>
+<li><b>Only score what someone reads.</b> The classifier is 9,216,000 multiply-adds, more than all six layers, and nobody reads its scores
+for BOS or the earlier tokens of your line.</li>
 </ul>
-<p>Two things outside the guest helped: keeping the prover running between proofs (about 82 s per proof instead of 91 s), and a second
-GPU (a stories260K turn went from 73 s to 42 s). More CPU threads did nothing; the GPUs are the bottleneck.</p>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>The position encoding is also now computed once per token instead of once per layer.</li><li>The second GPU, on the same stories260K input: 73.169 s → 42.115 s inside the prover (1.74×), 84.28 s → 54.54 s end to end (1.55×), but 73.17 → 84.23 GPU-seconds, about 15% more if you pay per card. Each ran once. <a href="../assets/evidence/stories260k-turn4.txt">Timing log</a>.</li><li>The persistent prover measured 81.5 to 83.9 s per proof; 64 and 96 witness threads were no faster than 32.</li></ul></aside>
+<aside class="careful"><div class="t">Also</div><ul><li>Along the way the position encoding also moved to once per token instead of once per layer; the final 78.8 s includes it.</li></ul></aside>
 
-<h2>How far there is to go</h2>
-<p>Other teams prove far bigger models: Anthropic's <a href="https://www.anthropic.com/research/provable-inference">FlashProve</a> proves a
-4-bit version of the 400-billion-parameter Llama 4 Maverick, and SASH an 8-bit Llama 3.1 8B. Their proof systems are built around
-transformers and around smaller numbers, and they're much faster per parameter. Ours is a different trade: the model as it ships, written
-as ordinary code, with small proofs that check in milliseconds and chain from turn to turn.</p>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>Their numbers aren't directly comparable to ours. FlashProve reports about 110 prompt tokens per second for reading a 1,024-token prompt on one H100, which is a different job from generating tokens one at a time.</li><li>SASH splits greedy decoding into one-layer segments over up to 512 positions; a 4,096-token prompt with a 512-token answer takes 290 segment proofs. <a href="https://www.aisafety.sg/research/what-proving-llm-inference-actually-costs-research-note">SASH's accounting</a>.</li><li>A fair comparison would fix the model and its arithmetic, the prompt and output lengths, what's published, the hardware, and the time through to independent verification, with repeated cold and warm runs.</li></ul></aside>
-<p>Closing the gap is three kinds of work: making ZisK do less per token, with precompiles shaped like model operations; splitting big
-models into many proofs across many GPUs, as with Qwen3-4B; and more of the patient engineering that took 212 seconds down to 79 without
-changing a single answer.</p>
+<h2>Where proving time goes</h2>
+<p>The emulator describes the work; the prover pays for it in four stages. Here is the 157-second sentence, from the prover's own log:</p>
+<div class="chart"><div class="in"><h4>Where 157 seconds of prover time went</h4><div class="sub">each square is about 2 seconds</div><div class="cells" style="--per:20"><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p0"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p1"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p2"></i><i class="p3"></i></div><div class="legend"><span><i class="p0"></i>run the guest, 17.0 s</span><span><i class="p1"></i>build the witness, 15.8 s</span><span><i class="p2"></i>prove on the GPUs, 123.3 s</span><span><i class="p3"></i>final wrap, 0.7 s</span></div></div><div class="foot"><div>2× RTX 5090, from the prover's own log of that run</div></div></div>
+<p>Running the guest and building its witness, the full record of every step, took 32.8 seconds; the GPU stage took 123.3, almost four
+fifths. That stage includes the recursive work that folds many pieces into one 412,800-byte proof, so the 0.7-second wrap isn't the whole
+cost of recursion.</p>
+<p>Two ways to spend less wall time. Batching: every proof hashes the 30 MB of weights, so proving eight one-word turns of zkStories, our
+demo where you and the model take turns, in one proof cut the total from about 621 seconds to 451, 27% less
+(<a href="../assets/evidence/stories15m-batching.txt">measurements</a>). And a second GPU: on a stories260K turn it cut prover time from
+73.2 seconds to 42.1 (<a href="../assets/evidence/stories260k-turn4.txt">timing log</a>), though counting both cards that's about 15% more
+GPU-seconds. We ran each configuration once.</p>
+<aside class="careful"><div class="t">Smaller wins</div><ul><li>Keeping the prover running between proofs, instead of starting it fresh each time, brought a proof from about 91 s to about 82 s in a separate measurement. 64 and 96 witness threads were no faster than 32.</li></ul></aside>
+
+<h2>Going bigger: Qwen3-4B</h2>
+<p>Qwen3-4B is the same kind of model, 260 times bigger: 36 layers, 2,560 numbers per token and 151,936 tokens to score, in BF16, about 8 GB
+of weights. That's far more than one guest can read, so we split each request along the model's own structure, into separate ZisK jobs
+whose public outputs link up:</p>
+<ul>
+<li><b>One embedding job</b> looks up your tokens.</li>
+<li><b>36 decoder jobs</b>, one per layer. A layer hands the next one table of numbers, one row of 2,560 per position, and each job hashes
+the table it reads and the one it writes, so the links can be checked like part 2's cache fingerprints.</li>
+<li><b>Head jobs</b>, one per slice of the vocabulary. Each scores its slice and reports its best token, and the client takes the best of
+the bests.</li>
+</ul>
+<p>The number of head jobs is a dial. With 2,048 rows per slice there are 75 of them, so a request is <b>112 jobs</b> (1 + 36 + 75); with
+512 rows it's 334. Wider slices mean fewer, bigger jobs: five slices of about 30,400 rows would make it 1 + 36 + 5 = 42. Whatever the setting,
+a longer request makes each job bigger, not more numerous.</p>
+<p>We ran the whole model for one position in ZisK's emulator: <b>293,320,487,209 guest steps</b>, one layer alone 7.09 billion. That's a
+heavy job even for one layer, so the next split goes inside it: decoder layer 1, for a 39-position request, became 240 tiles of 128
+output rows each.</p>
+<table class="nums3">
+<tr><th>matrix</th><th>Q</th><th>K</th><th>V</th><th>O</th><th>gate</th><th>up</th><th>down</th></tr>
+<tr><td>tiles</td><td>32</td><td>8</td><td>8</td><td>20</td><td>76</td><td>76</td><td>20</td></tr>
+</table>
+<p>Tile 0 is proven: 1,625,159,271 steps and 555.5 seconds of reported prover time, and its proof verified in 5 milliseconds. We also
+have a proof file for tile 1, without a verification log. A full decoder layer and an end-to-end Qwen3-4B proof are still open (<a href="../assets/evidence/qwen3-4b-tiles-and-roster.txt">tile logs
+and roster</a>).</p>
+<aside class="careful"><div class="t">Tiles and parity</div><ul><li>Each tile must be bound to the right weight rows, inputs and position in the layer, or a proof of an easy tile could stand in for a missing one; a separate binder program is there to tie the tiles back to the layer.</li><li>Our native harness matched Hugging Face's BF16 model bit for bit on 32 prompt tokens and 8 predictions, all 1,215,488 scores. On 500 + 250 tokens all 250 chosen tokens agreed but 26,908,135 of 37,984,000 scores differed, first at context 574 in layer 0. Matching the reference exactly is work of its own.</li></ul></aside>
+
+<h2>How the cost grows</h2>
+<p>Put the two models side by side. stories15M's Pip sentence ran 389,578,752 multiply-adds in 704,308,325 steps, about <b>1.8 steps per
+multiply-add</b>, hashing and attention included. Qwen3-4B's one position needs about 4.02 billion multiply-adds and ran 293 billion steps,
+about <b>73 per multiply-add</b>. Across these two runs that's about forty times more steps per multiply-add, but the runs used different kernels and
+processed 39 positions against one, so the comparison doesn't isolate any single cause. The likeliest one is that the Qwen harness reproduces the reference's own BF16 rounding, step by step, with an exact-but-ordered multiply kernel and software BF16 attention,
+where stories15M's guest is free to round once at the end of each dot product. It matched the reference bit for bit on 32 + 8 tokens, not yet
+on 500 + 250.</p>
+<p>That's the main lesson about scale. For an unquantised model, the multiply-adds grow with the parameter count, and the precompile carries
+them cheaply as long as the arithmetic is the precompile's own. What grows faster is everything you add to match someone else's numbers
+exactly, and attention, which grows with every token of context. The work ahead is to keep the heavy part on the precompile, keep the
+FP32 side small, and split what's left across as many GPUs as it takes.</p>
+<aside class="careful"><div class="t">About these two numbers</div><ul><li>The 1.8 and 73 are estimates from two different runs: a stories15M sentence of 39 positions and a Qwen3-4B emulator run of one position, with different arithmetic. They show the direction, not a law.</li></ul></aside>
+
+<h2>What makes this different</h2>
+<p>Most work on proving model inference makes the model lighter before proving it. Anthropic's
+<a href="https://www.anthropic.com/research/provable-inference">FlashProve</a> proves an exact integer version of Llama 4 Maverick's
+published 4-bit weights. <a href="https://www.aisafety.sg/research/what-proving-llm-inference-actually-costs-research-note">SASH</a> runs
+Llama 3.1 8B's matrix multiplies in int8, and says plainly that no existing system proves floating-point inference as it is served; its
+changed arithmetic raised perplexity by 7.0%. Both are serious systems working at a scale we haven't reached. We made different choices:</p>
+<ul>
+<li><b>No integer quantization.</b> The weights stay floating point, in BF16. In the stories guests every weight multiply is a BF16 dot product
+summed exactly and rounded once; the Qwen harness reproduces the reference's own BF16 rounding. Qwen3-4B ships in BF16, so its proofs use its own weights. stories15M ships in FP32, so we round it to BF16 once, and on one
+fixed story that changed none of its 59 next-token choices.</li>
+<li><b>The model is ordinary code.</b> ZisK is a general-purpose zkVM: the guest is the model's forward pass in Rust, so a new model is
+new code, not a new circuit, and the heavy part rides a precompile.</li>
+<li><b>Small proofs that check in milliseconds.</b> Every proof here is 412,800 bytes and checks in about 20 ms, 5 ms for a Qwen3-4B tile.
+FlashProve's are 18.78 MB and take about 17 s on 24 threads; SASH's come to 18.5 GiB for a 4,096-token prompt with a 512-token answer and
+take 2 minutes. Their proofs cover far more work than ours, so this shows the shape of each design, not a race.</li>
+<li><b>Proofs that chain.</b> Each proof publishes the fingerprints of the story and the cache it ends on, so the next one starts exactly
+there: a conversation is proven turn by turn, and no earlier token is run through the model again.</li>
+</ul>
+<p>The price is the one this post measured: floating point that ZisK has to carry in software, and a cost per multiply-add that rose sharply
+when we matched Qwen's reference arithmetic. That's the heavy part still to lift.</p>
+<p>What we have measured so far: stories260K and stories15M proven end to end, the first stories15M proof taken from 212 seconds to 79 with
+bit-for-bit the same outputs, 2 of the 240 tiles of one Qwen3-4B layer proven, and every proof 412,800 bytes, checked in milliseconds.</p>
 </div><div class="next"><a href="../index.html">← All posts</a><a href="../index.html">All posts</a></div></div>
 <canvas id="dust" aria-hidden="true"></canvas>
 <canvas id="ground" aria-hidden="true"></canvas>
 <canvas id="pix" aria-hidden="true"></canvas>
-<script src="../assets/bonsai.js"></script>
-<script src="../assets/dust.js"></script>
-<script src="../assets/garden.js"></script>
+<script src="../assets/bonsai.js?v=1796389157"></script>
+<script src="../assets/dust.js?v=1796389157"></script>
+<script src="../assets/garden.js?v=1796389157"></script>
+<script src="../assets/nextanim.js?v=1796389157"></script>
+<script src="../assets/anim.js?v=1796389157"></script>
+<script src="../assets/tokenflow.js?v=1796389157"></script>
+<script src="../assets/zisk.js?v=1796389157"></script>
 </body>
 </html>

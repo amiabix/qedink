@@ -1,0 +1,19 @@
+stories15M, the first sentence followed in part 2, recomputed natively on 2026-12-04 with the zkStories code
+(commit d7e63ce, branch stories15m-sentences, repository not yet public; zkstories_server::Llm::step, the same code the guest runs, with dot_soft in place of
+the dot_bf16 precompile). This reproduces the public output; the proof file itself is not published.
+
+You type:   "Once upon a time, a little robot named Pip lived in a lighthouse by the sea."
+            21 tokens: 9038 2501 263 931 29892 263 2217 19964 4257 349 666 10600 297 263 301 18919 1709 491 278 7205 29889
+stories15M: " Pip was a very happy robot, but one day he felt very lonely."
+            17 tokens: 349 666 471 263 1407 9796 19964 29892 541 697 2462 540 7091 1407 23123 873 29889
+
+Public output, 164 bytes, in order:
+  0  model_hash  42c3788508ea8e80cdc4b031fed3f132411e98578a3bd0dbd8208b66559d70a8
+ 32  story_in    0000000000000000000000000000000000000000000000000000000000000000
+ 64  story_out   f401a4989a4007081f86887ebf19eafc9f6d2203728a47f715461983c581f66f
+ 96  kv_in       df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119
+128  kv_out      080fea887688f24d84ad8f5f4ffc55800e8a832d26eed1efb96f321c248a40df
+160  position    0 (4-byte little-endian)
+
+story_out = SHA-256( story_in (32 bytes) || u32 21 || the 21 token IDs || u32 17 || the 17 token IDs ), all u32 little-endian.
+kv_in     = SHA-256( u32 0 ) : no positions, empty cache.

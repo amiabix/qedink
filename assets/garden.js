@@ -21,8 +21,19 @@ function plant(cv, frac, k, seed) {
 
 for (const garden of document.querySelectorAll(".garden")) {
   const items = JSON.parse(garden.dataset.plants), max = Math.max(...items.map(i => i[1]));
-  garden.innerHTML = items.map(([label, value, shown, note]) => `<div class="plant"><div class="val">${shown}</div>
-    <canvas width="${COLS}" height="${ROWS}"></canvas><div class="lab">${label}</div><div class="note">${note}</div></div>`).join("");
+  for (const [label, , shown, note] of items) {
+    const item = document.createElement("div");
+    item.className = "plant";
+    item.innerHTML = `<div class="val"></div><canvas width="${COLS}" height="${ROWS}"></canvas><div class="lab"></div><div class="note"></div>`;
+    item.querySelector(".val").textContent = shown;
+    item.querySelector(".note").textContent = note;
+    const lab = item.querySelector(".lab");
+    label.split(/<br\s*\/?>/i).forEach((line, i) => {
+      if (i) lab.append(document.createElement("br"));
+      lab.append(line);
+    });
+    garden.append(item);
+  }
   const canvases = [...garden.querySelectorAll("canvas")];
   canvases.forEach((c, i) => plant(c, items[i][1] / max, 0, i));
   new IntersectionObserver((entries, obs) => {

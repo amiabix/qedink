@@ -1,125 +1,204 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How to prove a model with ZisK · Aletheia</title>
-<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/style.css?v=1796389157">
 <body data-notes="3">
 <header class="top"><a href="../index.html">Aletheia</a></header>
 <div class="post"><div class="meta">04.12.2026<br>By Ayush<div class="gap"></div>[02] &nbsp;Part 2 of 3<br>[A] &nbsp;<a href="../index.html">All posts</a></div><h1 class="title">How to prove a model with ZisK</h1><div class="body">
-<p class="lede">To prove a model ran, you write the model as a program and let ZisK prove the program. The idea is that simple; the
-craft is in five decisions. We'll walk through them with three models of growing size: Andrej Karpathy's stories260K and stories15M,
-and Qwen3-4B.</p>
+<p class="lede">Part 1 used stories260K to show what a proof claims. Here we use stories15M, because its weights arrive as an input instead of
+being built into the program, so the verifier has one more thing to check. This post opens up the program ZisK runs and
+proves, called the <b>guest</b>, followed step by step for one sentence, with what each step computes, in which arithmetic, and what it leaves
+behind for a verifier.</p>
+<p>stories15M is Andrej Karpathy's 15-million-parameter story model: 6 layers, 288 numbers per token, a vocabulary of 32,000 tokens and room
+for 256 positions. This is the sentence we follow, the first of a story:</p>
+<p class="example"><span>You type</span> <em>"Once upon a time, a little robot named Pip lived in a lighthouse by the sea."</em> (21 tokens)
+<span>stories15M writes</span> <em>"Pip was a very happy robot, but one day he felt very lonely."</em> (17 tokens)</p>
+<p>Here is the whole guest at work on it. The animation roughly follows the sections below; its tokens are a few of the real ones, and its
+fingerprints are this sentence's real ones.</p>
+<div class="chart diagram"><div class="in"><div class="zk"></div></div><div class="foot"><div>stories15M and the Pip sentence, drawn from the guest's code</div></div></div>
 
-<div class="terms"><div class="t">Three words you'll see</div>
-<p><b>Guest</b>: the program ZisK runs and proves; here, the model. <b>Witness</b>: the full record of everything the guest did, which
-the proof is built from. <b>Precompile</b>: an operation ZisK proves with a dedicated, much cheaper circuit, such as a hash or a dot product.</p></div>
-
-<h2>A language model, in one paragraph</h2>
-<p>A language model reads text as tokens, small pieces of words. stories15M knows 32,000 of them. For each token it runs the same stack
-of layers, 6 for stories15M and 36 for Qwen3-4B. Each layer looks back over the story so far (attention), then transforms what it found
-(a feed-forward step). At the end, it scores every token it knows and picks the best one. That token joins the text, and it goes again.</p>
-<div class="chart diagram"><div class="in"><div class="pass2">
-<div class="row"><span class="b">token</span><span class="a">→</span><span class="b">look up its numbers</span></div>
-<div class="loop"><div class="tag">repeat 6 times</div>
-<div class="row"><span class="b">look back at the story</span><span class="sub">attention</span></div>
-<div class="row"><span class="b">transform</span><span class="sub">feed-forward</span></div></div>
-<div class="row"><span class="b m">score all 32,000 tokens</span><span class="a">→</span><span class="b">pick the best</span><span class="a">→</span><span class="b">add it, go again</span></div>
-<div class="key"><span><i class="m"></i>the heavy part is matrix multiplication, everywhere above</span></div>
-</div></div><div class="foot"><div>stories15M</div><div>6 layers, 32,000 tokens</div><div>core/src/model.rs</div></div></div>
-
-<h2>1. Write the model as a program</h2>
-<p>ZisK runs ordinary RISC-V programs, the kind a Rust compiler produces, and proves every instruction. So the model is just its forward
-pass in Rust, following Karpathy's reference code step by step. There's no circuit to design for each model: a new model is new code.</p>
-<p>The guest also decides when to stop. Ours writes until a token ends a sentence (with . ! or ?), or the reply reaches 48 tokens, and
-always picks the highest-scoring token, so the same input always gives the same output.</p>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>It also stops before a predicted start-of-text token, or before a newline once the reply has begun. Ties go to the lowest token ID.</li><li>The last accepted token still goes into the memory, so the next turn starts right after the punctuation the reader saw.</li></ul></aside>
-
-<h2>2. Pin the weights</h2>
-<p>If the proof doesn't fix the weights, a prover could quietly run a different model. There are two ways to fix them.</p>
+<h2>1. What goes in</h2>
+<p>The prover hands the guest four inputs, in this order (plus a count of lines, in the side note below):</p>
 <ul>
-<li><b>Build them into the program.</b> For stories260K, the weights are part of the guest, so the program's key pins them for free. That
-stops working fast: a ZisK program's ROM holds at most 65,536 entries, and stories15M's weights didn't fit.</li>
-<li><b>Hash them inside the proof.</b> For stories15M, the weights are a 30,390,944-byte input file. The guest reads it in place and computes
-its SHA-256 on every proof, then publishes it.</li>
+<li><b>The weights file</b>, 30,390,944 bytes.</li>
+<li><b>The KV cache so far</b>, as raw bytes: for each of the 6 layers, the keys and then the values of every position so far, as 32-bit
+floats. That's 13,824 bytes per position, and nothing at all for a first sentence.</li>
+<li><b>The story fingerprint so far</b>, 32 bytes, all zeros for a first sentence.</li>
+<li><b>Your line</b>, as token IDs, 4 bytes each.</li>
 </ul>
-<p>Hashing 30 MB on every proof costs real time, and the hash you pick matters a lot. ZisK has a precompile for each of these three; we
-measured them on the same proof:</p>
-<div class="chart"><div class="in"><h4>Proofs per hour, by hash function</h4><div class="sub">same 30 MB, same first turn, taller is better</div><div class="garden" data-plants='[["SHA-256", 46, "46", "78.8 s"], ["BLAKE3", 10, "10", "364.5 s"], ["Poseidon2", 5, "5", "718.1 s"]]'></div></div><div class="foot"><div>stories15M</div><div>weights hashed in the proof</div><div>Source: our runs</div></div></div>
-<p>Poseidon2 is often the default in proof systems, because other proofs can check it cheaply. For a big blob of bytes it was the
-slowest by far. We use SHA-256.</p>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>The difference comes from how much each precompile packs: hashing the weights took 33 SHA-256 pieces, 864 BLAKE3 pieces and 2,176 Poseidon2 pieces.</li></ul></aside>
+<p>The weights, the cache bytes and your token IDs stay out of the public output. The story fingerprint so far is included, so a verifier can
+link this sentence to the previous one.</p>
+<p>The weights file isn't Karpathy's checkpoint as published, which stores every weight as a 32-bit float (FP32). Before any proving, a
+converter outside the guest rewrites it once: a 32-byte header with the model's shape, the embedding table rounded to <b>BF16</b>, a 16-bit
+format with FP32's range but fewer digits, then the normalisation weights left in FP32, then each layer's seven weight matrices in BF16. The
+recipe is fixed, so anyone can rerun it on the checkpoint and check the result, and when we did, we got the same 30,390,944 bytes and the same
+SHA-256, <code>42c3…70a8</code>.</p>
+<p>The guest doesn't copy those 30 MB anywhere. ZisK hands it a slice that points into the input where it already sits, and the model is a
+set of views into that slice: each weight matrix is a starting point and a row length, and a row is read straight from the input whenever a
+multiply needs it. At load time it checks that the file starts on an 8-byte boundary, because the multiply <b>precompile</b>, a built-in circuit
+that ZisK proves far more cheaply than ordinary instructions (section 3), reads rows in 8-byte words, and the only part it copies out is the 3,744 normalisation weights.</p>
+<aside class="careful"><div class="t">Weight-file layout</div><ul><li>The sizes add up exactly: a 32-byte header, 18,432,000 bytes of embedding (32,000 rows of 288 BF16 numbers), 14,976 bytes of normalisation weights (3,744 FP32 numbers) and 11,943,936 bytes for the 42 layer matrices. Each section is padded to a multiple of 8 bytes, which for stories15M adds nothing.</li><li>stories15M has no separate classifier matrix. The header says so, and the guest scores the vocabulary against the embedding table itself.</li><li>Between the story fingerprint and your line the guest also reads a count of lines, 1 for a sentence, because one proof can cover several lines in a row (section 7).</li></ul></aside>
 
-<h2>3. Keep the math real</h2>
-<p>A common way to make models cheaper to prove is to change them: shrink the numbers to 8 or 4 bits, or replace hard functions with
-lookup tables. Then the proof is about a different model. We keep the model's own arithmetic. The weights are in BF16, a 16-bit format
-models often ship in, and every multiplication against the weights goes through ZisK's <code>dot_bf16</code> precompile:</p>
+<h2>2. Fingerprint what came in</h2>
+<p>Before running the model, the guest hashes two of its inputs. The first is the whole weights file, header included, with ZisK's SHA-256
+precompile, and the digest is <code>model_hash</code>, the first 32 bytes of the public output. This is how a proof names its model. The
+<b>program key</b>, the fingerprint of the guest itself, says nothing about the weights now that they arrive as data, so the published hash
+is the only thing tying the run to a particular model, and a verifier has to compare it with the hash of the weights it expects, or a proof of
+any other model would pass.</p>
+<p>The second hash covers the cache. The guest copies the cache bytes into the model's memory, counts the positions they hold (the length
+divided by 13,824), and hashes that count, as a 4-byte number, followed by the bytes. The result is <code>kv_in</code>. For a first sentence
+it's the hash of the number 0 and nothing else, <code>df3f…1119</code>, the value every story must start from.</p>
+<p>The guest accepts the incoming story fingerprint without checking its history, since it never sees the earlier text. It folds that
+fingerprint into <code>story_out</code> and also publishes it unchanged as <code>story_in</code>, and the verifier checks where the chain starts
+and how each sentence links. Couldn't a prover hand it a made-up history, then? It could, and the proof would still verify, but it would
+claim a story_in that no verified proof ended on, so a verifier following the chain rejects it (section 6).</p>
+<p>For stories260K the weights were compiled into the guest, so the program key covered them. stories15M's were too big to compile in, and
+hashing 30 MB on every proof costs real time, so the hash function matters. ZisK has a precompile for each of these three, and we measured them
+on the same weights and the same first one-word turn:</p>
+<div class="chart"><div class="in"><h4>Proofs per hour, by hash function</h4><div class="sub">same 30 MB, same first one-word turn, taller is better</div><div class="garden" data-plants='[["SHA-256", 46, "46", "78.8 s"], ["BLAKE3", 10, "10", "364.5 s"], ["Poseidon2", 5, "5", "718.1 s"]]'></div></div><div class="foot"><div>stories15M, weights hashed inside the proof, 2× RTX 5090, from our proving runs</div></div></div>
+<p>Poseidon2 is often the default in proof systems, because other proofs can check it cheaply, but for a big blob of bytes it was the slowest
+by far. We use SHA-256.</p>
+<aside class="careful"><div class="t">Why SHA-256 wins here</div><ul><li>Pieces are fixed-size instances of a precompile's circuit, and the difference comes from how much work each one packs: hashing the weights took 33 SHA-256 pieces, 864 BLAKE3 pieces and 2,176 Poseidon2 pieces.</li></ul></aside>
+
+
+<h2>3. The forward pass</h2>
+<p>Now the model runs, one token at a time. On a first sentence the guest starts with the start token, BOS (ID 1), at position 0, then your
+tokens, then each token it writes. Every token goes through the same fixed sequence:</p>
+<ul>
+<li><b>Embedding.</b> Read the token's row of 288 BF16 numbers and widen them to FP32, which is exact.</li>
+<li><b>Position.</b> Compute the RoPE rotation for this position, 24 cosine and sine pairs, once per token, shared by all six layers.</li>
+<li><b>Six layers.</b> Each runs seven learned projections, W<sub>q</sub>, W<sub>k</sub>, W<sub>v</sub>, W<sub>o</sub>, W<sub>1</sub>,
+W<sub>3</sub> and W<sub>2</sub>, around attention, RMSNorm, RoPE and SwiGLU, in the order the animation shows.</li>
+</ul>
+<p>The split to remember: the learned projections run on <code>dot_bf16</code>, and attention over the cache and all the other arithmetic run
+in FP32.</p>
+<p>Each output number of a projection is one dot product of a weight row with the input vector, so that's 2,976 dot products per layer and
+17,856 per token, and every one of them is a single call to ZisK's <code>dot_bf16</code> precompile, which proves a
+whole dot product as one operation, instead of proving each multiply and add as separate instructions. Its rule is the arithmetic the proof
+covers for the matrix multiplies:</p>
 <div class="chart diagram"><div class="in"><div class="dot2">
 <div class="step"><div class="pair"><span>2.5</span><span>×</span><span>0.8</span></div><div class="pair"><span>−1.0</span><span>×</span><span>0.3</span></div><div class="pair"><span>…</span></div><div class="lab">multiply pairs</div></div>
 <div class="arrow">→</div>
 <div class="step"><div class="acc">add every product exactly</div><div class="lab">nothing rounded yet</div></div>
 <div class="arrow">→</div>
 <div class="step"><div class="res">round once</div><div class="lab">one 32-bit result</div></div>
-</div></div><div class="foot"><div>what dot_bf16 does</div><div>inputs: BF16 numbers</div><div>ZisK precompile</div></div></div>
-<p>Because every product is added exactly and rounded only once, the answer doesn't depend on the order of the additions. Everything
-else (normalising, attention, the activation function) is plain 32-bit math, proven step by step.</p>
-<p>BF16 isn't bit-identical to Karpathy's 32-bit original, so we measured the gap. Both read the same 59-token story, and at every
-position we compared the next-token scores:</p>
-<div class="chart"><div class="in"><h4>Same next token as the 32-bit original</h4><div class="sub">stories15M, one square per position</div><div class="cells" style="--per:20"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div><div class="legend"><span><i class="g"></i>same next token: 59 of 59</span></div></div><div class="foot"><div>worst score error: 0.16</div><div>KL divergence ≤ 0.0003</div><div>Source: our runs</div></div></div>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>Our converted file holds a 32-byte header, BF16 embeddings and matrices, and 32-bit normalisation weights. The fingerprint covers all of it, layout included.</li><li>Each call multiplies one row of weights by the input, rounded to BF16; the sum is held in a 576-bit fixed-point accumulator and rounded once to 32 bits, to nearest, ties to even.</li><li>The 59 positions are prefixes of one fixed story. At the closest call the top two scores were 0.087 apart, below our worst error of 0.16, so on other text BF16 could pick a different word. Guaranteeing the same winner needs a margin above twice a known error bound, and one story gives no such bound.</li></ul></aside>
+</div></div><div class="foot"><div>what one dot_bf16 call does with BF16 inputs</div></div></div>
+<p>The weight row is already BF16. The input vector, which the guest keeps in FP32, is rounded to the nearest BF16 value right before the call.
+The precompile multiplies the pairs, adds all the products exactly, and rounds the total once, to FP32, so the answer doesn't depend on the order
+of the additions. The guest also asserts the call's shape every time: both vectors the same length, a multiple of 4 between 4 and 4,096, both
+starting on an 8-byte boundary.</p>
+<p>Everything else is FP32, proven instruction by instruction: RMSNorm, RoPE, the additions, SwiGLU, and all of attention, including its own
+dot products, the query against each cached key. Those are short, 48 numbers per head across 6 heads, but there is one per head for every
+earlier position, so they grow as the story does. ZisK's RISC-V has no floating-point instructions (the guest is built for
+<code>riscv64ima</code>), so every FP32 operation is a small routine of integer instructions, and square roots, exponentials, sines and cosines
+come from the <code>libm</code> library. The cache itself stays FP32. The zkStories server, which runs our demo where you and the model take turns writing a story and asks for the proofs, runs the same code with ZisK's reference version of the
+precompile, so it knows the exact public output before the proof exists.</p>
+<p>So the proof doesn't cover the original FP32 model: it covers BF16 weights, matrix inputs rounded to BF16 with exact sums, and FP32 for
+the rest. To see how far that moves the answers, we ran both on one fixed story:</p>
+<div class="chart"><div class="in"><h4>Same next token as the FP32 original</h4><div class="sub">stories15M, one square per position</div><div class="cells" style="--per:20"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div><div class="legend"><span><i class="g"></i>same next token: 59 of 59</span></div></div><div class="foot"><div>worst score error 0.16 and KL divergence at most 0.0003, from a native run against the FP32 reference</div></div></div>
+<p>Both picked the same next token at all 59 positions. At every position they saw the same prefix, so this test leaves open whether their
+choices would drift apart on another story.</p>
+<aside class="careful"><div class="t">Rounding and parity</div><ul><li>The exact sum is held in a 576-bit fixed-point accumulator and rounded once to FP32, to nearest, ties to even.</li><li>At the closest call the top two scores were 0.087 apart, below our worst error of 0.16. Guaranteeing the same winner on any text needs a margin above twice a known error bound, and one story gives no such bound.</li></ul></aside>
 
-<h2>4. Carry the memory between proofs</h2>
-<p>A model remembers what it has read: for each earlier token it keeps a few hundred numbers, the <b>KV cache</b>. Re-proving the whole
-conversation every turn would be wasteful, so each proof takes the cache as an input, fingerprints it, and publishes the fingerprint of
-the new one. The checker makes sure each proof starts from the memory the previous one ended with. The proofs link up:</p>
+<h2>4. Pick the next token, or stop</h2>
+<p>After the last layer comes one more RMSNorm and then the classifier: the token's final 288 numbers against each of the 32,000 rows of the
+embedding table, 32,000 more <code>dot_bf16</code> calls, one score per token. That's more multiplying than all six layers together, 9,216,000
+multiply-adds against 5,971,968, so the guest runs it only where someone reads the scores: after your last token and after each token it
+writes, but not for BOS or the earlier tokens of your line, which only need to reach the cache (<a href="what-it-costs-and-where-the-time-goes.html">part 3</a>
+measures what that saves).</p>
+<p>The pick is the highest score, and a tie goes to the lowest token ID, since the guest only moves on for a strictly higher score. Then comes
+the stop rule, which is part of the program:</p>
+<ul>
+<li>If the pick is BOS, or a newline once the reply has begun, the guest stops without keeping it.</li>
+<li>If the pick ends a sentence, or the reply has reached 48 tokens, it keeps it, runs it through the layers so it lands in the cache, and
+stops. Nobody reads the scores after it, so it skips the classifier.</li>
+<li>Otherwise it keeps the pick and runs it through the forward pass as the next token.</li>
+</ul>
+<p>"Ends a sentence" is a table of 119 of the 32,000 tokens, the ones whose text ends in a full stop, an exclamation mark or a question mark,
+ignoring closing quotes, such as <code>.</code>, <code>!</code>, <code>?</code> and <code>."</code>. It's built from the tokenizer when the
+guest is compiled and stored inside the program, so the program key pins where a sentence ends, and a prover can't stop early or run on.</p>
+<aside class="careful"><div class="t">Context limit</div><ul><li>Before it starts, the guest checks that the story still has room: the positions so far, BOS on a first sentence, your tokens and a full 48-token reply must fit in stories15M's 256 positions.</li><li>Because the last token goes into the cache, the next sentence starts right after the punctuation the reader saw.</li></ul></aside>
+
+<h2>5. What comes out</h2>
+<p>Two hashes close the run. The new story fingerprint is SHA-256 over the old one, all 32 bytes of it, then the number of tokens in your
+line and their IDs, then the number of tokens in the reply and their IDs, each of those a 4-byte little-endian number. For our sentence that's
+32 + 4 + 21 × 4 + 4 + 17 × 4 = 192 bytes, and the result is <code>f401…f66f</code>; you can redo it in a few lines of code from
+<a href="../assets/evidence/stories15m-pip-sentence.txt">the token IDs and output</a>. It's so small that the guest uses an ordinary SHA-256 library here rather than the precompile.</p>
+<pre class="check"><code># recompute our sentence's story_out: Python, no ZisK needed
+import hashlib, struct
+you   = [9038, 2501, 263, 931, 29892, 263, 2217, 19964, 4257, 349, 666, 10600, 297, 263, 301, 18919, 1709, 491, 278, 7205, 29889]
+reply = [349, 666, 471, 263, 1407, 9796, 19964, 29892, 541, 697, 2462, 540, 7091, 1407, 23123, 873, 29889]
+u32s  = lambda xs: struct.pack(f"&lt;{len(xs)}I", *xs)
+story_in = bytes(32)                                   # a first sentence starts from zeros
+print(hashlib.sha256(story_in + u32s([len(you)]) + u32s(you) + u32s([len(reply)]) + u32s(reply)).hexdigest())
+# f401a4989a4007081f86887ebf19eafc9f6d2203728a47f715461983c581f66f</code></pre>
+<p>Change one token, or move one from <code>reply</code> to <code>you</code>, and the result is a different fingerprint. Then the cache is hashed again the same way as on the way in, with its new position count, which gives
+<code>kv_out</code>.</p>
+<p>Last, the guest commits 164 bytes of output, laid out as in the Publish step of the animation (the program key is checked separately): the model hash, the story
+fingerprint before and after, the cache fingerprint before and after, and the position the sentence started at, as a 4-byte number.</p>
+<p>Neither your line nor the reply is in it. Whoever shows you the text also hands you the proof, and you recompute the story fingerprint from
+the text, which is why the token counts are part of the recipe: as the first post showed, the same printed sentence split differently between
+you and the model gives a different fingerprint.</p>
+<p>At this point the 164 bytes are already known: the server runs the same code natively and predicts them, as we did for our sentence
+(<a href="../assets/evidence/stories15m-pip-sentence.txt">the full output</a>). To prove them, the prover runs the guest inside ZisK, which records the whole execution, and builds a proof
+that this program, with this program key, produced exactly these bytes. The verifier then checks the proof against the program key it
+expects, and only then reads the 164 bytes and compares them with the model and the story it expected. That proof file for our sentence isn't
+published; part 3 is about how long making one takes.</p>
+
+<h2>6. What a verifier checks</h2>
+<p>The proof is 412,800 bytes and checks in about 20 milliseconds. Our server accepts a sentence's proof only when all of these hold, and each
+one rules out something different:</p>
+<ol>
+<li><b>The proof verifies.</b> Without that, the public output is just bytes anyone could type.</li>
+<li><b>The program key is the one we expect.</b> A valid proof of some other program says nothing about this one, and the key pins the guest's
+code: the arithmetic, the stop table and the hash recipes.</li>
+<li><b>The model hash is the one we expect.</b> The program key doesn't cover the weights, so this is the check that they were the converted
+stories15M and not some other model.</li>
+<li><b>The start links up.</b> A first sentence must start at position 0, from an all-zero story and the empty-cache fingerprint
+<code>df3f…1119</code>. Any later one must start from exactly the story and cache fingerprints the previous verified proof ended on, with the
+same model hash.</li>
+</ol>
+<p>Then, as in the first post, <code>story_out</code> is recomputed from the exact token IDs, which are then decoded with the tokenizer to
+check the text. A server can compare against the previous output it stored; an independent reader checking a whole story has to follow every
+link back to the empty starting state. The cache fingerprints can't be recomputed without
+running the model, and they don't need to be: they only have to link, and the position is covered too, since each cache fingerprint begins
+with its position count.</p>
+
+<h2>7. The next sentence</h2>
+<p>To continue the story, the prover saves the cache the guest ended with and passes it to the next proof, along with the story fingerprint.
+The next guest copies it in, hashes it and publishes that as its <code>kv_in</code>, so a verifier can match it with the previous proof's
+<code>kv_out</code> without ever seeing the cache. Here is a separate story we proved, three sentences long, linked proof to proof:</p>
 <div class="chart diagram"><div class="in"><div class="chain2">
-<div class="pf"><div class="h">Sentence 1</div><div><span>story</span><code>0000 → <b>5585</b></code></div><div><span>memory</span><code>df3f → <b>5428</b></code></div></div>
+<div class="pf"><div class="h">Sentence 1</div><div><span>story</span><code>0000 → <b>5585</b></code></div><div><span>KV cache</span><code>df3f → <b>5428</b></code></div></div>
 <div class="eq"><i></i><span>=</span></div>
-<div class="pf"><div class="h">Sentence 2</div><div><span>story</span><code><b>5585</b> → <b>31ba</b></code></div><div><span>memory</span><code><b>5428</b> → <b>da52</b></code></div></div>
+<div class="pf"><div class="h">Sentence 2</div><div><span>story</span><code><b>5585</b> → <b>31ba</b></code></div><div><span>KV cache</span><code><b>5428</b> → <b>da52</b></code></div></div>
 <div class="eq"><i></i><span>=</span></div>
-<div class="pf"><div class="h">Sentence 3</div><div><span>story</span><code><b>31ba</b> → 807d</code></div><div><span>memory</span><code><b>da52</b> → 556b</code></div></div>
-</div></div><div class="foot"><div>a real three-sentence story</div><div>each 'after' = the next 'before'</div><div>Source: our runs</div></div></div>
-<p>These are real fingerprints from a three-sentence story. Change one word of sentence 1 and its "after" changes, so sentence 2's proof
-no longer starts where sentence 1's ended.</p>
-<p>Memory isn't free. Each new token looks back over all the earlier ones, so later sentences cost more: our three took 157, 235 and 360
-seconds to prove.</p>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>For stories15M the cache grows by 13,824 bytes per token (6 layers × keys and values × 288 numbers × 4 bytes); at 128 tokens it holds 1,769,472 bytes.</li><li>The three sentences took 477 million, 870 million and 1.53 billion steps. Their lengths differ too, so not all of the growth is memory.</li></ul></aside>
+<div class="pf"><div class="h">Sentence 3</div><div><span>story</span><code><b>31ba</b> → 807d</code></div><div><span>KV cache</span><code><b>da52</b> → 556b</code></div></div>
+</div></div><div class="foot"><div>a real three-sentence story, each proof starting from the last one's outputs, from our proving runs</div></div></div>
+<p>The new proof covers only the new sentence. It doesn't rerun the earlier text, because the cache already holds everything the model needs
+from it, and the link check makes sure it's the cache a verified proof left behind. That's also why reuse happens only at a verified
+boundary: if you edit the middle of an already-proved sentence, you restart from the last verified boundary before the edit, since the proof
+of a whole sentence doesn't give you a reusable proof for every word inside it.</p>
+<p>Its three sentences took 157, 235 and 360 seconds to prove. Attention's work grows with the story, but the sentences also had different
+lengths, so not all of that increase is the growing cache.</p>
+<aside class="careful"><div class="t">Steps and cache size</div><ul><li>The three sentences took 477 million, 870 million and 1.53 billion steps.</li><li>At 128 positions the cache holds 1,769,472 bytes, all of which the next proof reads and hashes.</li><li>The guest can also take several lines in one proof and play them back to back with one cache. The output then spans all of them, from the first one's starting fingerprints to the last one's ending ones, so it links into the chain like the single proofs it replaces. <a href="what-it-costs-and-where-the-time-goes.html">Part 3</a> measures what that saves.</li></ul></aside>
 
-<h2>5. When the model is too big for one proof</h2>
-<p>Qwen3-4B has 4 billion parameters and 36 layers, in BF16. That's about 8 GB of weights, far more than one guest can take, so a request
-is split along the model's own structure:</p>
-<div class="chart diagram"><div class="in"><div class="split2">
-<div class="stage"><span class="b g">embedding</span><div class="lab">1 job</div></div>
-<div class="arrow">→</div>
-<div class="stage"><div class="ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="lab">36 layers, one job each</div></div>
-<div class="arrow">→</div>
-<div class="stage"><div class="ranges"><i></i><i></i><i></i><i></i><i></i></div><div class="lab">5 vocabulary ranges</div></div>
-<div class="arrow">→</div>
-<div class="stage"><span class="b">best of 5</span><div class="lab">the next token</div></div>
-</div></div><div class="foot"><div>Qwen3-4B, BF16</div><div>42 jobs for one request</div><div>Source: our harness</div></div></div>
-<p>One job looks up your tokens, one job runs each of the 36 layers, and five jobs each score a fifth of the 151,936-token vocabulary and
-report their best. The best of the five is the next token. Every job fingerprints the numbers it receives and hands on, so the pieces
-have to fit together exactly. Some jobs are still too big for one proof: layer 1's matrix work is split further, into 240 slices.</p>
-<div class="chart"><div class="in"><h4>Qwen3-4B, layer 1: 240 slices</h4><div class="sub">where proving stands</div><div class="cells" style="--per:24"><i class="g"></i><i class="g"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i></div><div class="legend"><span><i class="g"></i>proven</span><span><i class="o"></i>still to prove</span></div></div><div class="foot"><div>the embedding is also proven</div><div>each slice ~9 minutes</div><div>Source: our harness</div></div></div>
-<p>Where it stands: the whole model runs end to end inside ZisK, the embedding and the first two slices of layer 1 are proven, and the
-rest is next. On short inputs, our reference harness matches Hugging Face's model exactly; on long ones, the chosen tokens still match
-but some scores drift. Finding why is part of the work.</p>
-<aside class="careful"><div class="t">For the careful reader</div><ul><li>An earlier version split the vocabulary into 75 slices (1 + 36 + 75 = 112 jobs) and ran the full set in ZisK's emulator. Each layer job reads about 193 MiB, under a 256 MiB input limit. <a href="https://github.com/0xPolygonHermez/zisk/pull/1522">Qwen inference example</a>.</li><li>The five-range design is for a 39-token request with 12 predictions. It only works if the ranges cover every token exactly once and break ties the same way; checking just the proposed token would leave rivals unchecked.</li><li>The first layer-1 slice took 1,625,159,271 steps and 555.5 s to prove, the second 569.1 s. The slices must be bound to the right weight rows, inputs and order, or a proof of one easy slice could stand in for a missing one.</li><li>The reference harness matched all 37 boundaries and 1,215,488 scores on a 32-token prompt with 8 predictions. On 500 + 250 tokens, all 250 chosen tokens matched but 26,908,135 scores differed, first at position 574. That harness reproduces the reference's own adding order; the round-once guest needs its own measurement.</li></ul></aside>
-
-<h2>The three examples</h2>
-<table>
-<tr><th></th><th>stories260K</th><th>stories15M</th><th>Qwen3-4B</th></tr>
-<tr><td>Weights pinned by</td><td>building them in</td><td>hashing them each proof</td><td>hashing, per job</td></tr>
-<tr><td>One proof covers</td><td>one token</td><td>one token to a sentence</td><td>part of one layer</td></tr>
-<tr><td>Status</td><td>proven end to end</td><td>proven end to end</td><td>runs end to end; first proofs done</td></tr>
-</table>
-<p>Next: <a href="what-it-costs-and-where-the-time-goes.html">what all this costs, and where the time goes</a>.</p>
-</div><div class="next"><a href="../index.html">← All posts</a><a href="what-it-costs-and-where-the-time-goes.html">Next: What it costs, and where the time goes</a></div></div>
+<p>The first sentence of that story took 477 million guest steps and 157 seconds to prove. How much of that went into running the model, and
+how much into proving it? Next: <a href="what-it-costs-and-where-the-time-goes.html">the heavy lifting</a>.</p>
+</div><div class="next"><a href="../index.html">← All posts</a><a href="what-it-costs-and-where-the-time-goes.html">Next: The heavy lifting: what proving a model costs</a></div></div>
 <canvas id="dust" aria-hidden="true"></canvas>
 <canvas id="ground" aria-hidden="true"></canvas>
 <canvas id="pix" aria-hidden="true"></canvas>
-<script src="../assets/bonsai.js"></script>
-<script src="../assets/dust.js"></script>
-<script src="../assets/garden.js"></script>
+<script src="../assets/bonsai.js?v=1796389157"></script>
+<script src="../assets/dust.js?v=1796389157"></script>
+<script src="../assets/garden.js?v=1796389157"></script>
+<script src="../assets/nextanim.js?v=1796389157"></script>
+<script src="../assets/anim.js?v=1796389157"></script>
+<script src="../assets/tokenflow.js?v=1796389157"></script>
+<script src="../assets/zisk.js?v=1796389157"></script>
 </body>
 </html>
