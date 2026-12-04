@@ -5,7 +5,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The heavy lifting: what proving a model costs · Aletheia</title>
-<link rel="stylesheet" href="../assets/style.css?v=1796389157">
+<link rel="stylesheet" href="../assets/style.css?v=1796390655">
 <body data-notes="3">
 <header class="top"><a href="../index.html">Aletheia</a></header>
 <div class="post"><div class="meta">04.12.2026<br>By Ayush<div class="gap"></div>[03] &nbsp;Part 3 of 3<br>[A] &nbsp;<a href="../index.html">All posts</a></div><h1 class="title">The heavy lifting: what proving a model costs</h1><div class="body">
@@ -134,23 +134,20 @@ FP32 side small, and split what's left across as many GPUs as it takes.</p>
 <aside class="careful"><div class="t">About these two numbers</div><ul><li>The 1.8 and 73 are estimates from two different runs: a stories15M sentence of 39 positions and a Qwen3-4B emulator run of one position, with different arithmetic. They show the direction, not a law.</li></ul></aside>
 
 <h2>What makes this different</h2>
-<p>Most work on proving model inference makes the model lighter before proving it. Anthropic's
-<a href="https://www.anthropic.com/research/provable-inference">FlashProve</a> proves an exact integer version of Llama 4 Maverick's
-published 4-bit weights. <a href="https://www.aisafety.sg/research/what-proving-llm-inference-actually-costs-research-note">SASH</a> runs
-Llama 3.1 8B's matrix multiplies in int8, and says plainly that no existing system proves floating-point inference as it is served; its
-changed arithmetic raised perplexity by 7.0%. Both are serious systems working at a scale we haven't reached. We made different choices:</p>
-<ul>
-<li><b>No integer quantization.</b> The weights stay floating point, in BF16. In the stories guests every weight multiply is a BF16 dot product
-summed exactly and rounded once; the Qwen harness reproduces the reference's own BF16 rounding. Qwen3-4B ships in BF16, so its proofs use its own weights. stories15M ships in FP32, so we round it to BF16 once, and on one
-fixed story that changed none of its 59 next-token choices.</li>
-<li><b>The model is ordinary code.</b> ZisK is a general-purpose zkVM: the guest is the model's forward pass in Rust, so a new model is
-new code, not a new circuit, and the heavy part rides a precompile.</li>
-<li><b>Small proofs that check in milliseconds.</b> Every proof here is 412,800 bytes and checks in about 20 ms, 5 ms for a Qwen3-4B tile.
-FlashProve's are 18.78 MB and take about 17 s on 24 threads; SASH's come to 18.5 GiB for a 4,096-token prompt with a 512-token answer and
-take 2 minutes. Their proofs cover far more work than ours, so this shows the shape of each design, not a race.</li>
-<li><b>Proofs that chain.</b> Each proof publishes the fingerprints of the story and the cache it ends on, so the next one starts exactly
-there: a conversation is proven turn by turn, and no earlier token is run through the model again.</li>
-</ul>
+<p>Most work on proving model inference makes the model lighter before proving it, by moving its arithmetic to integers. We keep the weights
+in floating point, run the model as ordinary code, and keep each proof small enough to check in milliseconds. Anthropic's <a href="https://www.anthropic.com/research/provable-inference">FlashProve</a> and <a href="https://www.aisafety.sg/research/what-proving-llm-inference-actually-costs-research-note">SASH</a> are
+serious systems working at a scale we haven't reached, and their proofs cover far more work than ours, so this shows the shape of each design,
+not a race:</p>
+<table class="cmp3">
+<tr><th></th><th>ours, on ZisK</th><th><a href="https://www.anthropic.com/research/provable-inference">FlashProve</a></th><th><a href="https://www.aisafety.sg/research/what-proving-llm-inference-actually-costs-research-note">SASH</a></th></tr>
+<tr><td>model</td><td>stories15M, stories260K; Qwen3-4B in progress</td><td>Llama 4 Maverick, 400B</td><td>Llama 3.1 8B</td></tr>
+<tr><td>weights proven</td><td><b>BF16, not quantized</b></td><td>4-bit, as exact integers</td><td>int8 multiplies, bf16 elsewhere</td></tr>
+<tr><td>proof size</td><td><b>412,800 bytes</b></td><td>18.78 MB per 1,024 tokens</td><td>18.5 GiB per 4,096 + 512 tokens</td></tr>
+<tr><td>time to check</td><td><b>about 20 ms</b></td><td>about 17 s, 24 threads</td><td>2.0 min, CPU cores</td></tr>
+<tr><td>across turns</td><td>proofs chain, no token rerun</td><td class="ns">not stated</td><td class="ns">not stated</td></tr>
+<tr><td>proof type</td><td>hash-based STARK, <b>considered quantum-resistant</b></td><td class="ns">not stated</td><td class="ns">not stated</td></tr>
+</table>
+<aside class="careful"><div class="t">About this table</div><ul><li>Their figures are from the linked pages; 'not stated' means we didn't find it there. SASH also reports perplexity rising 7.0% under its arithmetic.</li><li>For stories15M we round the FP32 checkpoint to BF16 once, which on one fixed story changed none of 59 next-token choices; Qwen3-4B uses its BF16 checkpoint as published. 128 bits of security is soundcalc's estimate for upstream ZisK v1.4.0-alpha (part 2), which doesn't cover our dot_bf16 circuit.</li></ul></aside>
 <p>The price is the one this post measured: floating point that ZisK has to carry in software, and a cost per multiply-add that rose sharply
 when we matched Qwen's reference arithmetic. That's the heavy part still to lift.</p>
 <p>What we have measured so far: stories260K and stories15M proven end to end, the first stories15M proof taken from 212 seconds to 79 with
@@ -159,12 +156,12 @@ bit-for-bit the same outputs, 2 of the 240 tiles of one Qwen3-4B layer proven, a
 <canvas id="dust" aria-hidden="true"></canvas>
 <canvas id="ground" aria-hidden="true"></canvas>
 <canvas id="pix" aria-hidden="true"></canvas>
-<script src="../assets/bonsai.js?v=1796389157"></script>
-<script src="../assets/dust.js?v=1796389157"></script>
-<script src="../assets/garden.js?v=1796389157"></script>
-<script src="../assets/nextanim.js?v=1796389157"></script>
-<script src="../assets/anim.js?v=1796389157"></script>
-<script src="../assets/tokenflow.js?v=1796389157"></script>
-<script src="../assets/zisk.js?v=1796389157"></script>
+<script src="../assets/bonsai.js?v=1796390655"></script>
+<script src="../assets/dust.js?v=1796390655"></script>
+<script src="../assets/garden.js?v=1796390655"></script>
+<script src="../assets/nextanim.js?v=1796390655"></script>
+<script src="../assets/anim.js?v=1796390655"></script>
+<script src="../assets/tokenflow.js?v=1796390655"></script>
+<script src="../assets/zisk.js?v=1796390655"></script>
 </body>
 </html>

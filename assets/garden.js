@@ -1,7 +1,7 @@
 // Charts as potted pixel plants: each plant's height is its value against the tallest one, and the
 // plants grow when the chart scrolls into view. Data: <div class="garden" data-plants='[[label, value, shown, note], ...]'>.
 {
-const LEAF = ["#1e6b3f", "#2a8150", "#3c9862"], STEM = "#165232", POT = "#2d2e3d", RIM = "#46485c", BLOOM = "#8fd3a6";
+const LEAF = ["#1e6b3f", "#2a8150", "#3c9862"], STEM = "#165232", POT = "#14532d", RIM = "#45a56a", BLOOM = "#8fd3a6";
 const COLS = 11, ROWS = 30;
 const ease = x => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
 

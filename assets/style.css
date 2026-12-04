@@ -512,3 +512,16 @@ a.ref:hover { background: #e7f3eb; }
 #cands div:nth-child(-n+2) { color: #3d3d3d; }
 .intro h1 { font: 400 26px/1.25 var(--serif); margin: 0 0 14px; }
 @media (max-width: 1100px) { .hero-side > div:first-child { display: block; margin-bottom: 4px; } }
+/* the comparison in part 3: one line per cell, wider than the text column on desktop, ours highlighted */
+.body table.cmp3 { border-collapse: collapse; margin: 30px 0 24px; font: 13.5px/1.4 var(--serif); white-space: nowrap; }
+@media (min-width: 1100px) { .body table.cmp3 { position: relative; left: 50%; transform: translateX(-50%); width: min(1040px, calc(100vw - 64px)); } }
+.body table.cmp3 th { font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--zisk); text-align: left; padding: 0 14px 8px; border-bottom: 1.5px solid var(--zisk); }
+.body table.cmp3 th a { color: inherit; }
+.body table.cmp3 td { padding: 9px 14px; border-bottom: 1px solid #eee; color: #333; }
+.body table.cmp3 td:first-child, .body table.cmp3 th:first-child { padding-left: 0; color: #777; font: 11px var(--mono); }
+.body table.cmp3 td:nth-child(2) { background: #f4faf6; color: #14532d; }
+.body table.cmp3 td b { font-weight: 600; color: var(--zisk); }
+.body table.cmp3 td.ns { color: #b5b5b0; font-style: italic; }
+@media (max-width: 1099px) { .body table.cmp3 { display: block; overflow-x: auto; }
+  .body table.cmp3 td:first-child, .body table.cmp3 th:first-child { position: sticky; left: 0; background: #fff; padding-right: 10px; } }
+.body table.cmp3 { position: relative; z-index: 5; background: #fff; }  /* sits above the fixed bonsai */

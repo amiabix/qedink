@@ -5,7 +5,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What does it mean to prove an AI model ran? · Aletheia</title>
-<link rel="stylesheet" href="../assets/style.css?v=1796389157">
+<link rel="stylesheet" href="../assets/style.css?v=1796390655">
 <body data-notes="3">
 <header class="top"><a href="../index.html">Aletheia</a></header>
 <div class="post"><div class="meta">04.12.2026<br>By Ayush<div class="gap"></div>[01] &nbsp;Part 1 of 3<br>[A] &nbsp;<a href="../index.html">All posts</a></div><h1 class="title">What does it mean to prove an AI model ran?</h1><div class="body">
@@ -64,7 +64,8 @@ give the same sentence every time, which is exactly what makes it possible to pr
 sealed enclave and signs a report of what ran, called a <b>TEE</b>. Here we use a proof, which the checker can verify without the weights and without
 trusting anyone's hardware.</p>
 <p>So the same run happens inside <b>ZisK</b>, a virtual machine that, besides running a program, produces a <b>proof</b>: a few hundred kilobytes
-saying <em>this program ran on some inputs and produced this output</em>, which anyone can check in about 20 milliseconds. We use ZisK’s hash-based STARK proofs, a proof design intended to resist attacks by quantum computers.</p>
+saying <em>this program ran on some inputs and produced this output</em>, which anyone can check in about 20 milliseconds. ZisK's proofs
+are hash-based STARKs, a kind of proof generally considered resistant to attacks by quantum computers.</p>
 <p>The program is the model, exactly as above. For stories260K the weights are built into the program itself, and its inputs are the memory
 so far (empty here), the story fingerprint so far (zeros here) and your 4 tokens. It runs the model until the sentence ends, then publishes five <b>fingerprints</b> and the starting position, 164 bytes in all. The
 fingerprints are SHA-256 hashes, 32-byte codes that change completely if a single bit of what they cover changes. A proof of this sentence
@@ -112,12 +113,12 @@ stories15M.</p>
 <canvas id="dust" aria-hidden="true"></canvas>
 <canvas id="ground" aria-hidden="true"></canvas>
 <canvas id="pix" aria-hidden="true"></canvas>
-<script src="../assets/bonsai.js?v=1796389157"></script>
-<script src="../assets/dust.js?v=1796389157"></script>
-<script src="../assets/garden.js?v=1796389157"></script>
-<script src="../assets/nextanim.js?v=1796389157"></script>
-<script src="../assets/anim.js?v=1796389157"></script>
-<script src="../assets/tokenflow.js?v=1796389157"></script>
-<script src="../assets/zisk.js?v=1796389157"></script>
+<script src="../assets/bonsai.js?v=1796390655"></script>
+<script src="../assets/dust.js?v=1796390655"></script>
+<script src="../assets/garden.js?v=1796390655"></script>
+<script src="../assets/nextanim.js?v=1796390655"></script>
+<script src="../assets/anim.js?v=1796390655"></script>
+<script src="../assets/tokenflow.js?v=1796390655"></script>
+<script src="../assets/zisk.js?v=1796390655"></script>
 </body>
 </html>
