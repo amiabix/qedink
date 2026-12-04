@@ -78,6 +78,7 @@ figure.img img { width: 100%; display: block; border: 1px solid var(--line); }
 .hero-side .rule i { position: absolute; top: -5px; width: 3px; height: 11px; background: var(--zisk); left: 0; transition: left .3s; }
 .hero-side .ends { display: flex; justify-content: space-between; }
 .hero-side p { margin: 12px 0 0; color: var(--muted); font-size: 11px; }
+.hero-side p a { text-decoration-color: var(--red); text-decoration-thickness: 2px; }
 @keyframes in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (max-width: 1100px) { .hero-side, .hero-panel { display: none; } .hero-main { width: 88vw; transform: translateX(-50%); } }
 .intro { margin-top: 30px; }
@@ -306,3 +307,8 @@ figure.img img { width: 100%; display: block; border: 1px solid var(--line); }
 #ground { position: fixed; left: 0; bottom: 0; width: 100vw; height: 24px; z-index: 3; image-rendering: pixelated; pointer-events: none; }
 #pix { z-index: 4; bottom: 16px !important; }
 body { padding-bottom: 24px; }
+
+@media (max-width: 1100px) {
+  .hero-side { display: block; top: 0; left: 6vw; width: 88vw; }
+  .hero-side > div { display: none; }
+}
