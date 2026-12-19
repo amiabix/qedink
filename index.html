@@ -5,19 +5,19 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aletheia</title>
-<meta name="description" content="Follow two small language models from prompt to proof, then see what proving costs.">
+<meta name="description" content="How to check which model wrote an answer without running it again, from small models proven in ZisK to proof systems built for large ones.">
 <meta property="og:site_name" content="Aletheia">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://qedink.dev/">
-<meta property="og:title" content="How can you check that a model produced a sentence?">
-<meta property="og:description" content="Follow two small language models from prompt to proof, then see what proving costs.">
+<meta property="og:title" content="Aletheia: verifiable intelligence">
+<meta property="og:description" content="How to check which model wrote an answer without running it again, from small models proven in ZisK to proof systems built for large ones.">
 <meta property="og:image" content="https://qedink.dev/assets/aletheia-preview.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Aletheia’s proven Pip story, proof size and verification time alongside a pixel bonsai.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="assets/style.css?v=1796391619">
+<link rel="stylesheet" href="assets/style.css?v=1797689709">
 <body data-notes="3">
 <header class="top"><a href="index.html">Aletheia</a></header>
 <section class="hero" aria-label="Recorded stories15M next-token choices">
@@ -28,17 +28,20 @@
 <div class="hero-panel"><div id="status">RECORDED SCORES</div><div id="cands"></div></div>
 </section>
 <script src="assets/hero.js?v=1796391619"></script>
-<div class="intro"><h1>How can you check that a model produced a sentence?</h1>
-<p>We follow two small language models, stories15M, which wrote the sentence above, and stories260K, from prompt to proof, then measure what
-proving costs.</p>
-<p>We convert the story models' matrix weights from FP32 to BF16 before proving, with no integer quantization. In our runs, each proof was
-412,800 bytes and verified in milliseconds.</p></div>
-<div class="list"><a href="posts/what-does-it-mean-to-prove-a-model-ran.html"><span class="d">01</span><span><span class="t">What does it mean to prove an AI model ran?</span><span class="s">One sentence, followed all the way through: how a model writes it, and what proving that means.</span></span></a><a href="posts/how-to-prove-a-model-with-zisk.html"><span class="d">02</span><span><span class="t">How to prove a model with ZisK</span><span class="s">What the model program does inside the proof for one stories15M sentence, step by step: what goes in, which arithmetic is proven, how it stops, what it publishes, and what a verifier checks.</span></span></a><a href="posts/what-it-costs-and-where-the-time-goes.html"><span class="d">03</span><span><span class="t">The heavy lifting: what proving a model costs</span><span class="s">Where the work in a proven model really is, what precompiles lift for it, what stays heavy, and how that grows from a 15M model to Qwen3-4B.</span></span></a></div>
+<div class="intro"><h1>Verifiable intelligence</h1>
+<p class="lead">When a model gives you an answer, you have to trust that it came from the model you were promised. With verifiable intelligence,
+<mark>the answer comes with a proof</mark>, and anyone can check it without running the model again.</p>
+<p><i>Aletheia</i> (<span lang="grc">ἀλήθεια</span>) is the ancient Greek word for truth, and its roots mean <mark>"not concealed"</mark>, which is
+where this page gets its name. How a model reached its answer is normally hidden from you, and a proof brings the truth of it into the open, even when
+the weights themselves stay private.</p>
+<p>The posts below explore how that works, starting small, with a model that writes one sentence inside ZisK, like the one above, which we follow
+<mark>from prompt to proof</mark> and on to what proving costs. Then comes FlashProve, a proof system built for much larger models.</p></div>
+<div class="list"><a href="posts/what-does-it-mean-to-prove-a-model-ran.html"><span class="d">01</span><span><span class="t">What does it mean to prove an AI model ran?</span><span class="s">One sentence, followed all the way through: how a model writes it, and what proving that means.</span></span></a><a href="posts/how-to-prove-a-model-with-zisk.html"><span class="d">02</span><span><span class="t">How to prove a model with ZisK</span><span class="s">What the model program does inside the proof for one stories15M sentence, step by step: what goes in, which arithmetic is proven, how it stops, what it publishes, and what a verifier checks.</span></span></a><a href="posts/what-it-costs-and-where-the-time-goes.html"><span class="d">03</span><span><span class="t">The heavy lifting: what proving a model costs</span><span class="s">Where the work in a proven model really is, what precompiles lift for it, what stays heavy, and how that grows from a 15M model to Qwen3-4B.</span></span></a><a href="posts/what-is-flashprove-and-how-does-it-work.html"><span class="d">04</span><span><span class="t">What is FlashProve, and how does it work?</span><span class="s">Anthropic's system for proving which model answered you, without showing anyone the model: who needs it, how it works, how far to trust it, and where ZisK could fit.</span></span></a></div>
 <canvas id="dust" aria-hidden="true"></canvas>
 <canvas id="ground" aria-hidden="true"></canvas>
 <canvas id="pix" aria-hidden="true"></canvas>
-<script src="assets/bonsai.js?v=1796391619"></script>
-<script src="assets/dust.js?v=1796391619"></script>
+<script src="assets/bonsai.js?v=1797691058"></script>
+<script src="assets/dust.js?v=1797691058"></script>
 <script src="assets/garden.js?v=1796391619"></script>
 <script src="assets/nextanim.js?v=1796391619"></script>
 <script src="assets/anim.js?v=1796391619"></script>
