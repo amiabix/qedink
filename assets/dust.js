@@ -6,6 +6,7 @@ const cv = document.getElementById("dust"), g = cv.getContext("2d"), CELL = 8, d
 const SHADES = ["#efede7", "#ebe9e2", "#e4efe8", "#d6ebdd"];
 const MOSS = ["#45a56a", "#2e8a53", "#6cc489", "#1e6b3f"], SOIL = ["#5c3f2e", "#7a563f", "#4a3324"];
 const LEAF = ["#2e8a53", "#45a56a", "#6cc489", "#9fdcb2"];
+const PETAL = ["#f8cfd9", "#f3bfcc", "#eaabbb"];
 const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const px = (x, y, c) => { g.fillStyle = c; g.fillRect(Math.floor(x), Math.floor(y), 1, 1); };
 
@@ -20,10 +21,14 @@ function draw() {
   dust.splice(0, dust.length, ...dust.filter(d => d.y > 0));
 
   // a leaf leaves the bonsai (bottom right) every few seconds and drifts left, sinking slowly
-  if (leaves.length < 6 && Math.random() < .012)
-    leaves.push({ x: cols - 18 - Math.random() * 20, y: rows - 30 - Math.random() * 12, t: 0, c: LEAF[Math.floor(Math.random() * 4)] });
-  for (const l of leaves) { l.t += 1; l.x -= .18; l.y += .04 + Math.sin(l.t / 14) * .05; px(l.x, l.y, l.c); }
-  leaves.splice(0, leaves.length, ...leaves.filter(l => l.x > 0 && l.y < rows - 3));
+  const size = window.gardenCell / 6; // 0 when the window has no room for the garden
+  if (size && leaves.length < 6 && Math.random() < .012)
+    leaves.push({ x: cols - (16 + Math.random() * 20) * size, y: rows - (17 + Math.random() * 9) * size, t: 0, c: LEAF[Math.floor(Math.random() * 4)] });
+  // and petals come off the cherry (bottom left) and drift right
+  if (size && performance.now() > 6000 && leaves.length < 14 && Math.random() < .03) // once it is in bloom
+    leaves.push({ x: (3 + Math.random() * 38) * size, y: rows - (24 + Math.random() * 12) * size, t: 0, c: PETAL[Math.floor(Math.random() * 3)], right: true });
+  for (const l of leaves) { l.t += 1; l.x += l.right ? .16 : -.18; l.y += .04 + Math.sin(l.t / 14) * .05; px(l.x, l.y, l.c); }
+  leaves.splice(0, leaves.length, ...leaves.filter(l => l.x > 0 && l.x < cols && l.y < rows - 3));
 
 }
 

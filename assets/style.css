@@ -1,5 +1,5 @@
 /* Quiet editorial layout: centered serif column, monospace meta on the left, charts in ruled boxes. */
-:root { --fg: #111; --muted: #6f6f6f; --line: #dcdcdc; --bar: #1e6b3f; --zisk: #1e6b3f; --zisk-dark: #1e6b3f; --red: #b8321a;
+:root { color-scheme: only light; --fg: #111; --muted: #6f6f6f; --line: #dcdcdc; --bar: #1e6b3f; --zisk: #1e6b3f; --zisk-dark: #1e6b3f; --red: #b8321a;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace; }
 * { box-sizing: border-box; }
@@ -86,9 +86,8 @@ figure.img img { width: 100%; display: block; border: 1px solid var(--line); }
 
 .bars .v i { border-left: 3px solid var(--zisk-dark); }
 
-/* The pixel towers sit behind everything, along the bottom of the window. */
-#pix { position: fixed; right: 16px; bottom: 14px; width: 364px; height: 377px; pointer-events: none; }
-@media (max-width: 1100px) { #pix { display: none; } }
+/* The pixel garden grows along the bottom of the window, in the margins (bonsai.js fits it to them). */
+#pix { position: fixed; right: 0; bottom: 14px; pointer-events: none; }
 #dust { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; image-rendering: pixelated; pointer-events: none; }
 .body, .intro, .list, .chart, .title, .next, #line, .hero-panel { background: #fff; }
 .post { padding-bottom: 0; }
@@ -285,7 +284,7 @@ figure.img img { width: 100%; display: block; border: 1px solid var(--line); }
 
 /* The ground strip sits above the content at the very bottom; the bonsai stands on it. */
 #ground { position: fixed; left: 0; bottom: 0; width: 100vw; height: 24px; z-index: 3; image-rendering: pixelated; pointer-events: none; }
-#pix { z-index: 4; bottom: 16px !important; }
+#pix { z-index: -1; bottom: 16px !important; }  /* behind the text, like the dust */
 body { padding-bottom: 24px; }
 
 @media (max-width: 1100px) {
@@ -510,7 +509,14 @@ a.ref:hover { background: #e7f3eb; }
 /* hero: the prompt wraps as one sentence */
 #line .prompt { flex-basis: 100%; color: var(--red); font-style: italic; line-height: 1.35; }
 #cands div:nth-child(-n+2) { color: #3d3d3d; }
-.intro h1 { font: 400 26px/1.25 var(--serif); margin: 0 0 14px; }
+.intro h1 { font: 400 34px/1.2 var(--serif); letter-spacing: -.015em; margin: 0 0 20px; }
+.intro h1::after { content: ""; display: block; width: 28px; height: 3px; background: var(--zisk); margin-top: 12px; }
+.intro .lead { font-size: 22px; line-height: 1.45; margin-bottom: 22px; }
+/* key phrases: a green line that draws itself under the words */
+.intro mark { color: inherit; background: linear-gradient(#9fdcb2, #9fdcb2) no-repeat 0 94% / 100% 4px; animation: underline .9s ease-out .6s backwards; }
+.intro p:nth-of-type(2) mark { animation-delay: 1.2s; } .intro p:nth-of-type(3) mark { animation-delay: 1.8s; }
+@keyframes underline { from { background-size: 0 4px; } }
+@media (prefers-reduced-motion: reduce) { .intro mark { animation: none; } }
 @media (max-width: 1100px) { .hero-side > div:first-child { display: block; margin-bottom: 4px; } }
 /* the comparison in part 3: one line per cell, wider than the text column on desktop, ours highlighted */
 .body table.cmp3 { border-collapse: collapse; margin: 30px 0 24px; font: 13.5px/1.4 var(--serif); white-space: nowrap; }
@@ -525,3 +531,12 @@ a.ref:hover { background: #e7f3eb; }
 @media (max-width: 1099px) { .body table.cmp3 { display: block; overflow-x: auto; }
   .body table.cmp3 td:first-child, .body table.cmp3 th:first-child { position: sticky; left: 0; background: #fff; padding-right: 10px; } }
 .body table.cmp3 { position: relative; z-index: 5; background: #fff; }  /* sits above the fixed bonsai */
+/* the FlashProve post (flashprove.js): numbered steps, each followed by one framed drawing with its button in the footer */
+.body h3.step { display: flex; align-items: center; gap: 12px; margin: 52px 0 14px; font: 400 19px/1.25 var(--serif); color: #14532d; }
+.body h3.step b { flex: none; display: grid; place-items: center; width: 22px; height: 22px; background: var(--zisk); color: #fff; font: 700 11px var(--mono); }
+.chart.fig { position: relative; margin: 28px 0 44px; }
+.chart.fig .foot div { text-align: left; padding: 10px 80px 10px 22px; }
+.fpx canvas { display: block; width: 100%; }
+.fpx button { position: absolute; right: 22px; bottom: 0; font: 11px var(--mono); border: 0; background: none; color: var(--zisk); padding: 10px 0; cursor: pointer; }
+/* Home: the replay's note mirrors the scores, at the same height and distance from the sentence. */
+@media (min-width: 1101px) { .hero-side { top: 112px; left: auto; right: calc(50% + min(720px, 66vw) / 2 + 28px); width: min(170px, calc(17vw - 44px)); } }
